@@ -1,0 +1,113 @@
+{
+  "checked_at_utc": "2026-11-29T21:12:55.808684+00:00",
+  "authentication": "none; no cookies or authorization header",
+  "scope": "Public raw GitHub source URLs, anonymous HTTP checks, not interactive incognito session",
+  "results": [
+    {
+      "path": "README.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/README.md",
+      "status": 200,
+      "bytes": 12060,
+      "sha256": "2a16f651de35d24882a9d4bc8df008138b15df51be285b7cf5232ebfcf83e0db"
+    },
+    {
+      "path": "docs/labs/README.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/README.md",
+      "status": 200,
+      "bytes": 4152,
+      "sha256": "8c2945eb39e3d8d6e1ad962364cbe6ffba1daf20f96a1dd12fcfa638cd0256a9"
+    },
+    {
+      "path": "docs/labs/lab-01.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/lab-01.md",
+      "status": 200,
+      "bytes": 6931,
+      "sha256": "7f0b8cc3200da68ea5dd055f7f9d47c47797a6da44bb14f32c023a899c5ff239"
+    },
+    {
+      "path": "docs/labs/lab-02.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/lab-02.md",
+      "status": 200,
+      "bytes": 3316,
+      "sha256": "08c5b99188e367c5e82558585c4513a74f1baa04452c3d2825e2d4a4ee2cc379"
+    },
+    {
+      "path": "docs/labs/lab-03.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/lab-03.md",
+      "status": 200,
+      "bytes": 3572,
+      "sha256": "e02d24e038310f3c03488ba9aab8346ec1310338c9a320f1bf9a605a4d083233"
+    },
+    {
+      "path": "docs/labs/lab-04.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/lab-04.md",
+      "status": 200,
+      "bytes": 3762,
+      "sha256": "5f0b0f112da07b6b329f2ae7308afd101c6eda1bf3df120c6c65446528340e1f"
+    },
+    {
+      "path": "docs/labs/lab-05.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/lab-05.md",
+      "status": 200,
+      "bytes": 3870,
+      "sha256": "684e9de6b4ee4dbf0e1089baf056940c6b196bdde0bb203953f1cd671bad5c73"
+    },
+    {
+      "path": "docs/labs/lab-06.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/lab-06.md",
+      "status": 200,
+      "bytes": 2264,
+      "sha256": "f37274c50ed5098846ed2931d369db229df217db3a4fc5918a1600e875dd6c92"
+    },
+    {
+      "path": "docs/labs/lab-07.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/lab-07.md",
+      "status": 200,
+      "bytes": 3619,
+      "sha256": "c5231b2cfd096bf91f5aea211ea78bd5fb58b242ce6f17d7f9f360571c71223d"
+    },
+    {
+      "path": "docs/labs/lab-08.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/lab-08.md",
+      "status": 200,
+      "bytes": 2762,
+      "sha256": "7cb2d7cf00e9dbfa290f3c4852b34ee9428067159f7e924a0b0791ef714bd1a6"
+    },
+    {
+      "path": "docs/labs/lab-09.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/lab-09.md",
+      "status": 200,
+      "bytes": 2464,
+      "sha256": "ada7eb0c9fd29e80409b5447c5794199a2c3fcbaa3137da3ccb4352aff9baf86"
+    },
+    {
+      "path": "docs/labs/lab-10.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/lab-10.md",
+      "status": 200,
+      "bytes": 2757,
+      "sha256": "e2fb7c7e6918235f6e47b3500f9cf3778838eafe2448876e489b664665303306"
+    },
+    {
+      "path": "docs/labs/lab-11.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/lab-11.md",
+      "status": 200,
+      "bytes": 5157,
+      "sha256": "6f293f1f75ca593e6bdc61abe3f23e8e30b94c90bd1ed09ffa7c35187a2527e3"
+    },
+    {
+      "path": "docs/labs/lab-12.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/lab-12.md",
+      "status": 200,
+      "bytes": 4550,
+      "sha256": "3a857b1a217d7de8d799f26bb364336d6781771234d327dcfe2bb15cfe2d7320"
+    },
+    {
+      "path": "docs/labs/lab-13.md",
+      "url": "https://raw.githubusercontent.com/DiasIsenov06/ai-english-analyzer/88100dac1f87883940a6b4d2bde04865acf2015e/docs/labs/lab-13.md",
+      "status": 200,
+      "bytes": 4051,
+      "sha256": "46c4b50ca0a0f47765012ae673950abbc108174266f1f622bd96176016f71050"
+    }
+  ],
+  "new_docs_branch_check": "pending until this branch is published; not counted as verified here"
+}

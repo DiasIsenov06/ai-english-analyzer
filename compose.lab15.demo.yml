@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: lab15_user
+      POSTGRES_PASSWORD: synthetic_lab15_local_only
+      POSTGRES_DB: aea_lab15_demo
+    volumes:
+      - demo_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lab15_user -d aea_lab15_demo"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  app:
+    image: ai-english-lab15:88100dac
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env.lab15.demo.local
+    environment:
+      DATABASE_URL: postgresql://lab15_user:synthetic_lab15_local_only@db:5432/aea_lab15_demo
+      AI_ENABLED: "false"
+      GEMINI_API_KEY: ""
+      OPENAI_API_KEY: ""
+      NEXT_TELEMETRY_DISABLED: "1"
+    ports:
+      - "127.0.0.1:13000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  demo_postgres_data:
+

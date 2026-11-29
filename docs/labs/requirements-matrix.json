@@ -215,5 +215,61 @@
     "requirement": "human timing baseline and observed payback",
     "status": "human_pending",
     "evidence": "lab-13.md"
+  },
+  {
+    "id": "L14-01",
+    "lab": 14,
+    "requirement": "10WSJF, WIP,6paneldashboard,statusdraft,changeplan",
+    "status": "implemented",
+    "evidence": "lab-14.md"
+  },
+  {
+    "id": "L14-02",
+    "lab": 14,
+    "requirement": "4weekdelay,3alternatives,Lab3CoD",
+    "status": "modelled",
+    "evidence": "lab-14.md"
+  },
+  {
+    "id": "L14-03",
+    "lab": 14,
+    "requirement": "actual sponsor roleplay and approval",
+    "status": "human_pending",
+    "evidence": "lab-14.md"
+  },
+  {
+    "id": "L15-01",
+    "lab": 15,
+    "requirement": "defense script,forecast-vs-actual,lessons,interview,resume",
+    "status": "implemented",
+    "evidence": "lab-15.md"
+  },
+  {
+    "id": "L15-02",
+    "lab": 15,
+    "requirement": "indexed15-report portfolio",
+    "status": "implemented",
+    "evidence": "../portfolio/README.md"
+  },
+  {
+    "id": "L15-03",
+    "lab": 15,
+    "requirement": "anonymous public check of newbranch15reports",
+    "status": "external_pending",
+    "evidence": "../portfolio/lab15/public-link-check.json"
+  },
+  {
+    "id": "L15-04",
+    "lab": 15,
+    "requirement": "full demo,aloud timed90sec,actualteamretro",
+    "status": "human_pending",
+    "evidence": "lab-15.md"
+  },
+  {
+    "id": "L15-05",
+    "lab": 15,
+    "requirement": "professional-network profile publication",
+    "status": "human_pending",
+    "evidence": "lab-15.md"
   }
 ]

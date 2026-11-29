@@ -7,9 +7,9 @@ def main():
  errors=[];checks=[]
  def check(condition,message):
   (checks if condition else errors).append(message)
- for i in range(1,14):check((ROOT/f'docs/labs/lab-{i:02}.md').is_file(),f'lab{i} report exists')
+ for i in range(1,16):check((ROOT/f'docs/labs/lab-{i:02}.md').is_file(),f'lab{i} report exists')
  matrix=read('docs/labs/requirements-matrix.json')
- check(set(m['lab'] for m in matrix)==set(range(1,14)),'all 13 labs traced')
+ check(set(m['lab'] for m in matrix)==set(range(1,16)),'all 15 labs traced')
  for m in matrix:check((ROOT/'docs/labs'/m['evidence']).exists(),f"{m['id']} evidence exists")
  for p in list((ROOT/'docs/labs').glob('*.md'))+list((ROOT/'docs/wiki').glob('*.md'))+list((ROOT/'docs/adr').glob('*.md')):
   for link in re.findall(r'\]\(([^)]+)\)',p.read_text(encoding='utf-8')):

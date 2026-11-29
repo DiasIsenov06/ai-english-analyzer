@@ -1,0 +1,67 @@
+{
+  "kind": "Executed exact source-level validation functions; not application end-to-end evidence",
+  "source_commit": "88100dac1f87883940a6b4d2bde04865acf2015e",
+  "source_path": "src/lib/validation.ts",
+  "source_blob_sha": "1207218a6312bb844cad8c1284c89608381b52a5",
+  "runtime": "v24.22.3",
+  "started_at_utc": "2026-11-29T21:13:00.733Z",
+  "finished_at_utc": "2026-11-29T21:13:00.735Z",
+  "external_requests": 0,
+  "database_writes": 0,
+  "original_source_modified": false,
+  "results": [
+    {
+      "id": "synthetic_registration_valid",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "id": "registration_bad_email_rejected",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "id": "registration_short_password_rejected",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "id": "registration_password_over_72_bytes_rejected",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "id": "diagnostic_result_4_of_13_accepted",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "id": "diagnostic_result_9_of_13_accepted",
+      "expected": true,
+      "actual": true,
+      "passed": true
+    },
+    {
+      "id": "diagnostic_score_above_total_rejected",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    },
+    {
+      "id": "diagnostic_infinite_subscore_rejected",
+      "expected": false,
+      "actual": false,
+      "passed": true
+    }
+  ],
+  "passed": 8,
+  "total": 8,
+  "limitations": [
+    "No Next.js server, HTTP API, PostgreSQL, browser journey, deployment, or human UAT was executed."
+  ]
+}
