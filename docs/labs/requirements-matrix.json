@@ -254,8 +254,8 @@
   {
     "id": "L15-03",
     "lab": 15,
-    "requirement": "anonymous public check of newbranch15reports",
-    "status": "external_pending",
+    "requirement": "anonymous HTTP37of37publicsources,includingall15reportpaths;notinteractiveincognito",
+    "status": "implemented",
     "evidence": "../portfolio/lab15/public-link-check.json"
   },
   {
