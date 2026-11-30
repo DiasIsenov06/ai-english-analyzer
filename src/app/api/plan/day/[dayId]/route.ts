@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { authenticate } from "@/lib/requestAuth";
+import { CURRICULUM_PLAN_SOURCE, parsePlanMeta } from "@/lib/plan-curriculum";
 type Context = { params: Promise<{ dayId: string }> };
 export async function GET(request: Request, { params }: Context) {
   const auth = await authenticate(request);
@@ -21,6 +22,7 @@ export async function PATCH(request: Request) {
       (notes !== undefined && (typeof notes !== "string" || notes.length > 2000))) return NextResponse.json({ error: "Invalid day update" }, { status: 400 });
   const ownDay = await prisma.studyPlanDay.findFirst({ where: { id: dayId, plan: { userId: auth.userId } } });
   if (!ownDay) return NextResponse.json({ error: "Day not found" }, { status: 404 });
+  if (parsePlanMeta(ownDay.dataJson)?.source === CURRICULUM_PLAN_SOURCE) return NextResponse.json({ error: "Бұл күннің мәртебесі тек тексерілген сабақ нәтижесінен есептеледі." }, { status: 409 });
   const day = await prisma.$transaction(async tx => {
     const updated = await tx.studyPlanDay.update({ where: { id: dayId }, data: { status, notes } });
     await tx.studyTask.updateMany({ where: { dayId }, data: { status: status === "completed" ? "completed" : "pending" } });

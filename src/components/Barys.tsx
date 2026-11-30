@@ -1,0 +1,19 @@
+'use client';
+import { useId } from 'react';
+/** Original vector snow leopard, with supportive learning states and reduced-motion support. */
+export default function Barys({mood='happy',className='',label='Барыс — ағылшын үйренудегі серігің'}:{mood?:'happy'|'thinking'|'celebrate';className?:string;label?:string}){
+const id=useId().replace(/:/g,'');
+return <div className={`barys barys-${mood} ${className}`}><svg viewBox="0 0 360 380" role="img" aria-label={label}>
+<defs><linearGradient id={`${id}fur`} x1="0" y1="0" x2=".8" y2="1"><stop stopColor="#e7e2ff"/><stop offset=".55" stopColor="#bba9ff"/><stop offset="1" stopColor="#8064d7"/></linearGradient><linearGradient id={`${id}body`} x2="1" y2="1"><stop stopColor="#b5a0f8"/><stop offset="1" stopColor="#7151bd"/></linearGradient><linearGradient id={`${id}mint`} x2="1" y2="1"><stop stopColor="#e1ff9b"/><stop offset="1" stopColor="#9cda56"/></linearGradient></defs>
+<ellipse cx="180" cy="349" rx="100" ry="15" fill="#050712" opacity=".4"/><g className="barys-float">
+<path className="barys-tail" d="M238 288c77 22 95-41 72-58-20-15-37 5-22 14" fill="none" stroke="#8870d0" strokeWidth="29" strokeLinecap="round"/><path d="m289 284 16-14m-20-17 18-6" stroke="#56417e" strokeWidth="9" strokeLinecap="round"/>
+<ellipse cx="180" cy="267" rx="75" ry="73" fill={`url(#${id}body)`}/><ellipse cx="180" cy="275" rx="43" ry="51" fill="#ded6ff"/><ellipse cx="131" cy="330" rx="34" ry="21" fill="#af98ed"/><ellipse cx="230" cy="330" rx="34" ry="21" fill="#af98ed"/><path d="M120 329v12m12-13v14m86-14v14m12-13v12" stroke="#8163bd" strokeWidth="3" strokeLinecap="round"/>
+<path d="M121 238c-38-1-48 31-31 42 13 7 28-7 40-18" fill={`url(#${id}body)`}/><path className="barys-wave" d="M238 245c21-1 36-22 29-45-4-13-23-13-28 0l-17 38" fill={`url(#${id}fur)`}/>
+<path d="M92 140C61 95 67 45 100 52l41 33m127 55c31-45 25-95-8-88l-41 33" fill={`url(#${id}fur)`}/><path d="M93 105C81 78 85 68 99 74l28 20m140 11c12-27 8-37-6-31l-28 20" fill="#6c4b96"/>
+<path d="M180 72c-72 0-111 39-111 96 0 55 42 83 111 83s111-28 111-83c0-57-39-96-111-96Z" fill={`url(#${id}fur)`}/><path d="m162 78 9 16 10-14 10 14 8-17" fill="none" stroke="#8b72c8" strokeWidth="8" strokeLinecap="round"/>
+<ellipse cx="118" cy="166" rx="34" ry="37" fill="#f1ecff"/><ellipse cx="242" cy="166" rx="34" ry="37" fill="#f1ecff"/><g className="barys-eyes"><ellipse cx="125" cy="169" rx="14" ry="21" fill="#1b1936"/><ellipse cx="235" cy="169" rx="14" ry="21" fill="#1b1936"/><circle cx="130" cy="160" r="5" fill="white"/><circle cx="240" cy="160" r="5" fill="white"/></g>
+<path d="M150 202c0-18 16-26 30-26s30 8 30 26c0 22-60 22-60 0" fill="#f4ecff"/><path d="M170 185q10-6 20 0l-10 10Z" fill="#443163"/><path d={mood==='thinking'?'M180 194v9m-9 5h18':'M180 194v8m-14 0q14 19 28 0'} fill="none" stroke="#443163" strokeWidth="3" strokeLinecap="round"/>
+<ellipse cx="104" cy="199" rx="15" ry="8" fill="#d98cc4" opacity=".6"/><ellipse cx="256" cy="199" rx="15" ry="8" fill="#d98cc4" opacity=".6"/><g fill="#7c5caf" opacity=".65"><ellipse cx="91" cy="146" rx="7" ry="4"/><ellipse cx="96" cy="119" rx="6" ry="8"/><ellipse cx="118" cy="105" rx="9" ry="5"/><ellipse cx="269" cy="146" rx="7" ry="4"/><ellipse cx="264" cy="119" rx="6" ry="8"/><ellipse cx="242" cy="105" rx="9" ry="5"/><ellipse cx="124" cy="286" rx="5" ry="8"/><ellipse cx="235" cy="280" rx="6" ry="9"/></g>
+<path d="M125 236q55 30 110 0l-4 26q-51 25-102-1Z" fill={`url(#${id}mint)`}/><path d="m210 252 13 40 20-15-13-33" fill="#b7ed77"/><circle cx="179" cy="258" r="16" fill="#cfff84" stroke="#8bac4a" strokeWidth="2"/><path d="m183 247-12 13h8l-2 10 12-15h-9Z" fill="#38432a"/></g>
+{mood==='celebrate'&&<g className="barys-sparks" fill="#c9ff80"><path d="m45 103 4 10 11 4-11 4-4 11-4-11-11-4 11-4Z"/><path d="m313 89 3 8 9 3-9 3-3 9-3-9-9-3 9-3Z"/><circle cx="64" cy="238" r="5"/><circle cx="300" cy="165" r="4"/></g>}</svg></div>;
+}

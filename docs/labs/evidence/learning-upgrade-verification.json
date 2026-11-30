@@ -1,0 +1,39 @@
+{
+  "recordedOn": "2026-11-29",
+  "scope": "Local learning platform upgrade verification; uncommitted working tree",
+  "curriculum": {
+    "levels": ["A1", "A2", "B1", "B2", "C1", "C2"],
+    "lessons": 72,
+    "exercises": 432
+  },
+  "checks": {
+    "unitAndRouteTests": { "passed": 192, "failed": 0, "files": 8 },
+    "endToEnd": {
+      "passed": 9,
+      "failed": 0,
+      "flaky": 0,
+      "skipped": 0,
+      "browserChannel": "msedge",
+      "application": "http://127.0.0.1:3100",
+      "database": "isolated synthetic PostgreSQL at 127.0.0.1:55432"
+    },
+    "typecheck": "passed",
+    "eslint": "passed",
+    "productionBuild": { "status": "passed", "staticPages": 29 },
+    "gitDiffWhitespace": "passed; core.whitespace=cr-at-eol",
+    "localProduction": {
+      "url": "http://127.0.0.1:3000",
+      "homepageStatus": 200,
+      "healthStatus": 200,
+      "healthBody": { "status": "ok", "database": "ok" }
+    },
+    "visualReview": ["desktop landing page", "mobile landing page", "desktop dashboard", "mobile learning map"]
+  },
+  "ai": { "enabled": false, "providerCallsDuringVerification": 0 },
+  "limitations": [
+    "Local execution does not establish remote CI or public deployment status.",
+    "Automated checks and visual review do not replace independent teaching review or signed human UAT.",
+    "Real AI experiments remain deferred at the user's request.",
+    "External laboratory acceptance requirements remain listed in learning-platform-upgrade.md."
+  ]
+}

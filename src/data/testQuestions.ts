@@ -35,7 +35,7 @@ export const GRAMMAR_QUESTIONS: Question[] = [
   {
     id: "g4",
     type: "grammar",
-    question: "By next year, she ___ her degree.",
+    question: "Use the future perfect: By next year, she ___ her degree.",
     options: ["will complete", "will have completed", "completes", "has completed"],
     correctAnswer: "will have completed",
     correctIndex: 1,
@@ -43,7 +43,7 @@ export const GRAMMAR_QUESTIONS: Question[] = [
   {
     id: "g5",
     type: "grammar",
-    question: "Neither of the boys ___ finished the homework.",
+    question: "Use the present perfect: Neither of the boys ___ finished the homework.",
     options: ["have", "has", "having", "had"],
     correctAnswer: "has",
     correctIndex: 1,
@@ -62,8 +62,8 @@ export const VOCABULARY_QUESTIONS: Question[] = [
   {
     id: "v2",
     type: "vocabulary",
-    question: "Choose the correct word: The meeting was ___ due to bad weather.",
-    options: ["postponed", "delayed", "cancelled", "suspended"],
+    question: "Choose the word meaning 'moved to a later date': The meeting was ___ until Friday.",
+    options: ["postponed", "announced", "attended", "forgotten"],
     correctAnswer: "postponed",
     correctIndex: 0,
   },
@@ -97,7 +97,7 @@ export const CORRECTION_QUESTIONS: Question[] = [
   {
     id: "c1",
     type: "correction",
-    question: "He don't like coffee. (Find and correct the error)",
+    question: "He don't like coffee. (Correct the present simple without changing the meaning.)",
     options: ["He doesn't like coffee.", "He didn't like coffee.", "He won't like coffee.", "He hasn't like coffee."],
     correctAnswer: "He doesn't like coffee.",
     correctIndex: 0,
