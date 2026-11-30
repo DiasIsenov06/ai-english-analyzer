@@ -17,7 +17,7 @@ export async function POST(request: Request) {
     }
 
     const existing = await prisma.trainingSession.findFirst({
-      where: { userId: payload.userId, status: "active" },
+      where: { userId: payload.userId, status: "active", metaJson: { contains: '"source":"adhoc"' } },
       orderBy: { createdAt: "desc" },
       include: { messages: { orderBy: { createdAt: "asc" } } },
     });

@@ -9,16 +9,20 @@ export async function POST(request: Request) {
 
     if (!validCredentials(email, password)) {
       return NextResponse.json(
-        { error: "Укажите email и пароль от 8 символов (не более 72 байт)" },
+        { error: "Email және кемінде 8 таңбалы құпиясөз қажет (ең көбі 72 байт)." },
         { status: 400 }
       );
     }
 
+    if ((level != null && level !== '' && !['A1','A2','B1','B2','C1','C2'].includes(level)) ||
+        (goal != null && (typeof goal !== 'string' || goal.length > 80))) {
+      return NextResponse.json({ error: 'Деңгей немесе оқу мақсаты дұрыс көрсетілмеген.' }, { status: 400 });
+    }
     const existing = await prisma.user.findUnique({ where: { email } });
 
     if (existing) {
       return NextResponse.json(
-        { error: "Пользователь с таким email уже существует" },
+        { error: "Бұл email-мен аккаунт бұрын тіркелген. Кіру бетін пайдаланыңыз." },
         { status: 400 }
       );
     }
@@ -54,8 +58,8 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error: isDuplicate
-          ? "Пользователь с таким email уже существует"
-          : "Ошибка сервера. Проверьте подключение к базе данных.",
+          ? "Бұл email-мен аккаунт бұрын тіркелген."
+          : "Тіркелу уақытша қолжетімсіз. Қайта байқап көріңіз.",
       },
       { status: 500 }
     );

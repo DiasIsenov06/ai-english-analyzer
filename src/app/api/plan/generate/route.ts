@@ -1,257 +1,61 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { authenticate } from "@/lib/requestAuth";
-
-type GeneratedTask = {
-  type: string;
-  title: string;
-  content: Record<string, unknown>;
-  orderIndex: number;
-};
-
-function getWeakFocus(result: {
-  grammarScore?: number | null;
-  vocabularyScore?: number | null;
-  correctionScore?: number | null;
-}) {
-  const grammar = result.grammarScore ?? 0;
-  const vocabulary = result.vocabularyScore ?? 0;
-  const correction = result.correctionScore ?? 0;
-
-  const items = [
-    { key: "grammar", value: grammar },
-    { key: "vocabulary", value: vocabulary },
-    { key: "correction", value: correction },
-  ].sort((a, b) => a.value - b.value);
-
-  return items[0].key;
-}
-
-function generateDayTasks(
-  dayIndex: number,
-  level: string,
-  weakFocus: string
-): GeneratedTask[] {
-  const vocabularySets = [
-    ["hello", "goodbye", "please", "thank you", "water", "food", "house", "book", "friend", "day"],
-    ["city", "country", "family", "school", "teacher", "student", "work", "travel", "money", "time"],
-    ["morning", "evening", "week", "month", "year", "shop", "market", "car", "bus", "train"],
-    ["eat", "drink", "sleep", "read", "write", "speak", "listen", "walk", "run", "study"],
-    ["happy", "sad", "big", "small", "fast", "slow", "hot", "cold", "easy", "difficult"],
-    ["airport", "hotel", "ticket", "passport", "road", "street", "map", "station", "bag", "phone"],
-    ["question", "answer", "example", "lesson", "exercise", "mistake", "correct", "practice", "repeat", "remember"],
-  ];
-
-  const grammarTopics = [
-    {
-      title: "Present Simple",
-      explanation:
-        "Use Present Simple for habits, routines, and general facts.",
-      examples: ["I study every day.", "She works in a bank."],
-    },
-    {
-      title: "Verb to be",
-      explanation:
-        "Use am, is, are to describe people, things, and states.",
-      examples: ["I am a student.", "They are happy."],
-    },
-    {
-      title: "Articles: a / an",
-      explanation:
-        "Use a/an with singular countable nouns when talking about one thing.",
-      examples: ["a book", "an apple"],
-    },
-    {
-      title: "Plural nouns",
-      explanation:
-        "Add -s or -es to form plural nouns in most cases.",
-      examples: ["book → books", "bus → buses"],
-    },
-    {
-      title: "Possessive adjectives",
-      explanation:
-        "Use my, your, his, her, its, our, their before nouns.",
-      examples: ["my phone", "their house"],
-    },
-    {
-      title: "There is / There are",
-      explanation:
-        "Use there is for singular and there are for plural.",
-      examples: ["There is a cat.", "There are two books."],
-    },
-    {
-      title: "Prepositions of place",
-      explanation:
-        "Use in, on, under, next to to describe position.",
-      examples: ["The book is on the table.", "The cat is under the chair."],
-    },
-  ];
-
-  const correctionTasks = [
-    {
-      title: "Fix simple sentence mistakes",
-      sentences: [
-        "She go to school every day.",
-        "I am play football now.",
-        "He have a car.",
-      ],
-    },
-    {
-      title: "Choose the correct sentence",
-      sentences: [
-        "They is happy. / They are happy.",
-        "I has a dog. / I have a dog.",
-        "She like tea. / She likes tea.",
-      ],
-    },
-    {
-      title: "Correct word order",
-      sentences: [
-        "Always I drink coffee.",
-        "English speaks he well.",
-        "To school goes she every day.",
-      ],
-    },
-  ];
-
-  const vocabWords = vocabularySets[(dayIndex - 1) % vocabularySets.length];
-  const grammar = grammarTopics[(dayIndex - 1) % grammarTopics.length];
-  const correction = correctionTasks[(dayIndex - 1) % correctionTasks.length];
-
-  const tasks: GeneratedTask[] = [
-    {
-      type: "vocabulary",
-      title: `Day ${dayIndex} Vocabulary`,
-      content: {
-        level,
-        words: vocabWords,
-        targetCount: 10,
-      },
-      orderIndex: 1,
-    },
-    {
-      type: "grammar",
-      title: grammar.title,
-      content: {
-        level,
-        explanation: grammar.explanation,
-        examples: grammar.examples,
-      },
-      orderIndex: 2,
-    },
-    {
-      type: "correction",
-      title: correction.title,
-      content: {
-        level,
-        sentences: correction.sentences,
-      },
-      orderIndex: 3,
-    },
-  ];
-
-  if (weakFocus === "grammar") {
-    tasks[1].content = {
-      ...tasks[1].content,
-      priority: "high",
-      note: "Main focus area based on diagnostic result",
-    };
-  }
-
-  if (weakFocus === "vocabulary") {
-    tasks[0].content = {
-      ...tasks[0].content,
-      priority: "high",
-      note: "Main focus area based on diagnostic result",
-    };
-  }
-
-  if (weakFocus === "correction") {
-    tasks[2].content = {
-      ...tasks[2].content,
-      priority: "high",
-      note: "Main focus area based on diagnostic result",
-    };
-  }
-
-  return tasks;
-}
+import { buildCurriculumSchedule, CURRICULUM_PLAN_SOURCE, diagnosticWeakFocus, learnerLevel, parsePlanMeta } from "@/lib/plan-curriculum";
+import { dateKey, deriveLearningProgress } from "@/lib/learning-progress";
+import { getLesson } from "@/data/curriculum";
 
 export async function POST(request: Request) {
+  const auth = await authenticate(request);
+  if (auth.response) return auth.response;
+  let replacePlanId: string | undefined;
   try {
-    const auth = await authenticate(request);
-    if (auth.response) return auth.response;
-    const userId = auth.userId;
-
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-    });
-
-    if (!user) {
-      return NextResponse.json(
-        { error: "User not found" },
-        { status: 404 }
-      );
+    const raw = await request.text();
+    if (raw.length > 4096) throw new Error("invalid");
+    if (raw) {
+      const body = JSON.parse(raw);
+      if (!body || typeof body !== "object" || Array.isArray(body) || (body.replacePlanId !== undefined && (typeof body.replacePlanId !== "string" || body.replacePlanId.length > 100))) throw new Error("invalid");
+      replacePlanId = body.replacePlanId;
     }
-
-    const latestResult = await prisma.testResult.findFirst({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-    });
-
-    const level = latestResult?.level ?? user.level ?? "A1";
-    const weakFocus = latestResult
-      ? getWeakFocus(latestResult)
-      : "grammar";
-
-    const existingPlan = await prisma.studyPlan.findFirst({
-      where: { userId },
-      orderBy: { createdAt: "desc" },
-      include: {
-        days: true,
-      },
-    });
-
-    if (existingPlan) {
-      return NextResponse.json({
-        ok: true,
-        alreadyExists: true,
-        planId: existingPlan.id,
-      });
-    }
-
-    const startDate = new Date();
-
-    // Nested writes are one transaction: no partially saved plan can be returned.
-    const plan = await prisma.studyPlan.create({
-      data: {
-        userId,
-        metaJson: JSON.stringify({ level, goal: user.goal ?? null, weakFocus, duration_days: 28, source: "simple-logic-generator" }),
-        days: { create: Array.from({ length: 28 }, (_, index) => {
-          const dayIndex = index + 1;
-          const date = new Date(startDate);
-          date.setUTCDate(startDate.getUTCDate() + index);
-          return { dayIndex, date, dataJson: JSON.stringify({ title: `Day ${dayIndex}`, focus: weakFocus, level }), status: "pending",
-            tasks: { create: generateDayTasks(dayIndex, level, weakFocus).map(task => ({
-              type: task.type, title: task.title, contentJson: JSON.stringify(task.content), orderIndex: task.orderIndex, status: "pending",
-            })) },
-          };
-        }) },
-      },
-    });
-
-    return NextResponse.json({
-      ok: true,
-      planId: plan.id,
-      level,
-      weakFocus,
-    });
-  } catch (error) {
-    console.error("Generate plan error:", error);
-
-    return NextResponse.json(
-      { error: "Failed to generate study plan" },
-      { status: 500 }
-    );
+  } catch { return NextResponse.json({ error: "Жоспар сұрауының пішімі дұрыс емес." }, { status: 400 }); }
+  try {
+    const result = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtext(${`plan:${auth.userId}`}))`;
+      const user = await tx.user.findUnique({ where: { id: auth.userId } });
+      if (!user) return { missingUser: true as const };
+      const existingPlan = await tx.studyPlan.findFirst({ where: { userId: auth.userId }, orderBy: { createdAt: "desc" } });
+      const existingMeta = existingPlan?.metaJson ? parsePlanMeta(existingPlan.metaJson) : null;
+      if (existingPlan && (!replacePlanId || existingMeta?.replacedPlanId === replacePlanId)) return { ok: true, alreadyExists: true, planId: existingPlan.id };
+      if (replacePlanId && existingPlan?.id !== replacePlanId) return { changedPlan: true as const };
+      if (replacePlanId && existingPlan?.createdAt && Date.now() - existingPlan.createdAt.getTime() < 30000) return { rateLimited: true as const };
+      const latestResult = await tx.testResult.findFirst({ where: { userId: auth.userId }, orderBy: { createdAt: "desc" } });
+      const level = learnerLevel(latestResult?.level ?? user.level);
+      const sessions = await tx.trainingSession.findMany({ where: { userId: auth.userId, status: "completed", metaJson: { contains: '"source":"lesson"' } }, orderBy: { updatedAt: "desc" }, take: 1000 });
+      const progress = deriveLearningProgress(sessions, { level });
+      const measuredWeakest = progress.skills.filter(skill => skill.total > 0).sort((a, b) => (a.accuracy ?? 100) - (b.accuracy ?? 100))[0];
+      const weakFocus = measuredWeakest?.skill ?? diagnosticWeakFocus(latestResult);
+      const schedule = buildCurriculumSchedule(level, weakFocus, progress.review.filter(item => item.skill === weakFocus).map(item => item.lessonId));
+      const today = dateKey(new Date());
+      const start = new Date(`${today}T00:00:00+05:00`);
+      const plan = await tx.studyPlan.create({ data: {
+        userId: auth.userId,
+        metaJson: JSON.stringify({ source: CURRICULUM_PLAN_SOURCE, schemaVersion: 1, level, goal: user.goal ?? null, weakFocus, duration_days: 28, basedOnDiagnosticId: latestResult?.id ?? null, replacedPlanId: existingPlan?.id ?? null }),
+        days: { create: schedule.map((day, index) => ({
+          dayIndex: index + 1, date: new Date(start.getTime() + index * 86_400_000), dataJson: JSON.stringify(day), status: "pending",
+          tasks: { create: [
+            { type: "lesson", title: day.kind === "lesson" ? "Ереже мен мысалдарды түсіну" : "Өткен тақырыпты еске түсіру", contentJson: JSON.stringify({ lessonId: day.lessonId, description: getLesson(day.lessonId)!.objective, evidence: "lesson-pass" }), orderIndex: 1, status: "pending" },
+            { type: "practice", title: "Сабақ тапсырмаларын орындау", contentJson: JSON.stringify({ lessonIds: day.reviewLessonIds, evidence: "lesson-pass", minimumAccuracy: 80 }), orderIndex: 2, status: "pending" },
+            { type: "review", title: "Қате жауаптарды түсініп, бекіту", contentJson: JSON.stringify({ lessonIds: day.reviewLessonIds, focus: weakFocus, evidence: "lesson-pass", minimumAccuracy: 80 }), orderIndex: 3, status: "pending" },
+          ] },
+        })) },
+      } });
+      return { ok: true, planId: plan.id, level, weakFocus };
+    }, { timeout: 20000 });
+    if ("missingUser" in result) return NextResponse.json({ error: "Аккаунт табылмады." }, { status: 404 });
+    if ("changedPlan" in result) return NextResponse.json({ error: "Жоспар өзгерген. Бетті жаңартып, қайта көріңіз." }, { status: 409 });
+    if ("rateLimited" in result) return NextResponse.json({ error: "Жоспар жаңа ғана құрылды. Жаңарту алдында 30 секунд күтіңіз." }, { status: 429, headers: { "Retry-After": "30" } });
+    return NextResponse.json(result);
+  } catch {
+    return NextResponse.json({ error: "Жоспарды сақтау мүмкін болмады. Қайта көріңіз." }, { status: 500 });
   }
 }

@@ -8,7 +8,7 @@ const manrope = Manrope({ subsets: ["latin", "cyrillic"] });
 
 export const metadata: Metadata = {
   title: "AI English Learning Personal Analyzer",
-  description: "AI-анализ английского языка в реальном времени",
+  description: "Қазақ тілінде түсіндірілетін ағылшын сабақтары. A1–C2 оқу жолы, нақты прогресс және жеке оқу жоспары.",
 };
 
 export default function RootLayout({
@@ -17,11 +17,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ru">
-      <body className={`${manrope.className} antialiased bg-bg-light min-h-screen`}>
+    <html lang="kk">
+      <body className={`${manrope.className} antialiased min-h-screen`}>
         <AuthProvider>
           <Nav />
-          <main className="pt-20">{children}</main>
+          <main id="main-content" className="site-main">{children}</main>
         </AuthProvider>
       </body>
     </html>

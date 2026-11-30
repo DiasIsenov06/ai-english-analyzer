@@ -1,367 +1,135 @@
-"use client";
+'use client';
 
-import { useState, useMemo } from "react";
-import ProtectedRoute from "@/components/ProtectedRoute";
-import {
-  VOCAB_WORDS,
-  LEVELS,
-  LEVEL_COLORS,
-  LEVEL_DESCRIPTIONS,
-  type Level,
-  type VocabWord,
-} from "@/data/vocabularyData";
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ProtectedRoute from '@/components/ProtectedRoute';
+import Icon from '@/components/Icon';
+import { ErrorNotice, Loading, PageHeader } from '@/components/LearningUI';
+import { VOCAB_WORDS, type VocabWord } from '@/data/vocabularyData';
+import { authFetch } from '@/lib/authFetch';
+import type { VocabularyNotebook } from '@/lib/learning-types';
+
+const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
+type WordAction = 'save' | 'remove' | 'review' | 'reset-review';
 
 export default function VocabularyPage() {
-  return (
-    <ProtectedRoute>
-      <VocabularyContent />
-    </ProtectedRoute>
-  );
+  return <ProtectedRoute><VocabularyContent /></ProtectedRoute>;
 }
-
-type Lang = "kz" | "ru" | "both";
 
 function VocabularyContent() {
-  const [activeLevel, setActiveLevel] = useState<Level | "ALL">("ALL");
-  const [search, setSearch] = useState("");
-  const [lang, setLang] = useState<Lang>("both");
-  const [flipped, setFlipped] = useState<Record<number, boolean>>({});
-  const [learned, setLearned] = useState<Record<number, boolean>>({});
-  const [mode, setMode] = useState<"cards" | "list">("cards");
+  const [notebook, setNotebook] = useState<VocabularyNotebook | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [pendingId, setPendingId] = useState<number | null>(null);
+  const [activeLevel, setActiveLevel] = useState<VocabWord['level'] | 'ALL'>('ALL');
+  const [view, setView] = useState<'all' | 'saved' | 'reviewed'>('all');
+  const [search, setSearch] = useState('');
+  const [revealed, setRevealed] = useState<Set<number>>(new Set());
+  const [visibleCount, setVisibleCount] = useState(24);
+  const [canSpeak, setCanSpeak] = useState(false);
+  const [speakingId, setSpeakingId] = useState<number | null>(null);
+  const [speechNotice, setSpeechNotice] = useState('');
+  const [savedNotice, setSavedNotice] = useState('');
+  const utterance = useRef<SpeechSynthesisUtterance | null>(null);
 
-  const filtered = useMemo(() => {
-    let words = VOCAB_WORDS;
-    if (activeLevel !== "ALL") words = words.filter((w) => w.level === activeLevel);
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      words = words.filter(
-        (w) =>
-          w.word.toLowerCase().includes(q) ||
-          w.kz.toLowerCase().includes(q) ||
-          w.ru.toLowerCase().includes(q)
-      );
-    }
-    return words;
-  }, [activeLevel, search]);
-
-  const learnedCount = Object.values(learned).filter(Boolean).length;
-  const totalCount = VOCAB_WORDS.length;
-
-  const countByLevel = useMemo(() => {
-    const map: Record<string, number> = {};
-    VOCAB_WORDS.forEach((w) => {
-      map[w.level] = (map[w.level] || 0) + 1;
-    });
-    return map;
+  const load = useCallback(async () => {
+    setLoading(true); setError('');
+    try {
+      const response = await authFetch('/api/vocabulary-progress', { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Сөздік дәптері жүктелмеді.');
+      setNotebook(data);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Желіге қосылуды тексеріңіз.'); }
+    finally { setLoading(false); }
   }, []);
 
-  const toggleFlip = (id: number) =>
-    setFlipped((prev) => ({ ...prev, [id]: !prev[id] }));
+  useEffect(() => {
+    void load();
+    setCanSpeak('speechSynthesis' in window && 'SpeechSynthesisUtterance' in window);
+    return () => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); };
+  }, [load]);
 
-  const toggleLearn = (id: number) =>
-    setLearned((prev) => ({ ...prev, [id]: !prev[id] }));
+  const savedIds = useMemo(() => new Set(notebook?.savedWordIds ?? []), [notebook]);
+  const reviewedIds = useMemo(() => new Set(notebook?.reviewedWordIds ?? []), [notebook]);
+  const filtered = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return VOCAB_WORDS.filter((word) => (activeLevel === 'ALL' || word.level === activeLevel) &&
+      (view === 'all' || (view === 'saved' ? savedIds.has(word.id) : reviewedIds.has(word.id))) &&
+      (!query || `${word.word} ${word.kz} ${word.ru} ${word.topic}`.toLocaleLowerCase().includes(query)));
+  }, [activeLevel, view, search, savedIds, reviewedIds]);
 
-  return (
-    <div className="min-h-screen bg-bg-light px-4 py-10">
-      <div className="max-w-6xl mx-auto">
-        {/* ── Header ── */}
-        <div className="mb-8">
-          <h1 className="text-2xl md:text-3xl font-extrabold text-gray-900">
-            📚 Vocabulary
-          </h1>
-          <p className="mt-2 text-gray-500">
-            A1-тен C2-ге дейін — қазақша және орысша аудармамен ·{" "}
-            <span className="text-accent-start font-semibold">
-              {learnedCount}/{totalCount}
-            </span>{" "}
-            үйренілді
-          </p>
+  async function update(word: VocabWord, action: WordAction) {
+    if (pendingId !== null) return;
+    setPendingId(word.id); setError(''); setSavedNotice('');
+    try {
+      const response = await authFetch('/api/vocabulary-progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wordId: word.id, action }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Өзгеріс сақталмады.');
+      setNotebook(data);
+      setSavedNotice(action === 'save' ? `«${word.word}» қайталау тізіміне сақталды.` : action === 'remove' ? `«${word.word}» тізімнен алынды.` : action === 'review' ? `«${word.word}» қайталанды деп белгіленді.` : `«${word.word}» қайта жаттығуға дайын.`);
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Өзгеріс сақталмады. Қайта көріңіз.'); }
+    finally { setPendingId(null); }
+  }
 
-          {/* Overall progress bar */}
-          <div className="mt-3 h-2.5 bg-gray-100 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-accent-start to-accent-end transition-all duration-500"
-              style={{ width: `${totalCount > 0 ? (learnedCount / totalCount) * 100 : 0}%` }}
-            />
-          </div>
-        </div>
+  function speak(word: VocabWord) {
+    if (!canSpeak) return;
+    window.speechSynthesis.cancel();
+    const voice = new SpeechSynthesisUtterance(word.word);
+    utterance.current = voice;
+    voice.lang = 'en-US'; voice.rate = 0.85;
+    const englishVoice = window.speechSynthesis.getVoices().find((item) => item.lang.startsWith('en'));
+    if (englishVoice) voice.voice = englishVoice;
+    voice.onend = () => { if (utterance.current === voice) setSpeakingId(null); };
+    voice.onerror = (event) => {
+      if (utterance.current !== voice) return;
+      setSpeakingId(null);
+      if (event.error !== 'interrupted' && event.error !== 'canceled') setSpeechNotice('Дыбыстау қолжетімсіз. Сөздің транскрипциясын қолдануға болады.');
+    };
+    setSpeechNotice(''); setSpeakingId(word.id);
+    window.speechSynthesis.speak(voice);
+  }
 
-        {/* ── Level stats row ── */}
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-3 mb-6">
-          {LEVELS.map((lvl) => {
-            const learnedInLevel = VOCAB_WORDS.filter(
-              (w) => w.level === lvl && learned[w.id]
-            ).length;
-            const total = countByLevel[lvl] || 0;
-            return (
-              <div
-                key={lvl}
-                className={`rounded-xl p-3 border text-center cursor-pointer transition-all hover:-translate-y-0.5 ${
-                  activeLevel === lvl
-                    ? "border-accent-start bg-accent-start/5 shadow-sm"
-                    : "border-gray-100 bg-white"
-                }`}
-                onClick={() => setActiveLevel(activeLevel === lvl ? "ALL" : lvl)}
-              >
-                <span className={`text-xs font-bold px-2 py-0.5 rounded-lg border ${LEVEL_COLORS[lvl]}`}>
-                  {lvl}
-                </span>
-                <p className="text-lg font-bold text-gray-900 mt-1">{total}</p>
-                <p className="text-xs text-gray-400">{learnedInLevel} үйренді</p>
-                <div className="mt-1.5 h-1 bg-gray-100 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-accent-start to-accent-end"
-                    style={{ width: `${total > 0 ? (learnedInLevel / total) * 100 : 0}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
+  function reveal(id: number) {
+    setRevealed((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  }
 
-        {/* ── Controls ── */}
-        <div className="flex flex-col sm:flex-row gap-3 mb-6">
-          <div className="relative flex-1">
-            <svg
-              className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400"
-              fill="none" stroke="currentColor" viewBox="0 0 24 24"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-            <input
-              type="text"
-              placeholder="Іздеу — ағылшынша, қазақша, орысша..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-accent-start/30 text-sm"
-            />
-          </div>
-
-          {/* Lang toggle */}
-          <div className="flex gap-1 bg-gray-100 rounded-xl p-1">
-            {(["both", "kz", "ru"] as Lang[]).map((l) => (
-              <button
-                key={l}
-                onClick={() => setLang(l)}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
-                  lang === l ? "bg-white shadow text-accent-start" : "text-gray-500 hover:text-gray-700"
-                }`}
-              >
-                {l === "both" ? "KZ + RU" : l === "kz" ? "Қазақша" : "Русский"}
-              </button>
-            ))}
-          </div>
-
-          {/* View toggle */}
-          <div className="flex gap-1 bg-gray-100 rounded-xl p-1">
-            {(["cards", "list"] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => setMode(m)}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all ${
-                  mode === m ? "bg-white shadow text-accent-start" : "text-gray-500"
-                }`}
-              >
-                {m === "cards" ? "🃏 Карта" : "📋 Тізім"}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* ── Level title ── */}
-        {activeLevel !== "ALL" && (
-          <div className={`mb-5 px-4 py-3 rounded-xl border ${LEVEL_COLORS[activeLevel]}`}>
-            <span className="font-bold text-sm">{activeLevel}</span>
-            <span className="mx-2">·</span>
-            <span className="text-sm">{LEVEL_DESCRIPTIONS[activeLevel].en}</span>
-            <span className="mx-2">·</span>
-            <span className="text-sm">{LEVEL_DESCRIPTIONS[activeLevel].kz}</span>
-            <span className="mx-2">·</span>
-            <span className="text-sm">{LEVEL_DESCRIPTIONS[activeLevel].ru}</span>
-          </div>
-        )}
-
-        {/* ── Results count ── */}
-        <p className="text-sm text-gray-500 mb-4">
-          {filtered.length} сөз табылды
-        </p>
-
-        {/* ── Cards mode ── */}
-        {mode === "cards" ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filtered.map((word) => (
-              <FlashCard
-                key={word.id}
-                word={word}
-                lang={lang}
-                flipped={!!flipped[word.id]}
-                learned={!!learned[word.id]}
-                onFlip={() => toggleFlip(word.id)}
-                onLearn={() => toggleLearn(word.id)}
-              />
-            ))}
-          </div>
-        ) : (
-          /* ── List mode ── */
-          <div className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 border-b border-gray-100">
-                <tr>
-                  <th className="text-left px-4 py-3 font-semibold text-gray-600">Сөз</th>
-                  <th className="text-left px-4 py-3 font-semibold text-gray-600">Транскрипция</th>
-                  {(lang === "kz" || lang === "both") && (
-                    <th className="text-left px-4 py-3 font-semibold text-gray-600">Қазақша 🇰🇿</th>
-                  )}
-                  {(lang === "ru" || lang === "both") && (
-                    <th className="text-left px-4 py-3 font-semibold text-gray-600">Русский 🇷🇺</th>
-                  )}
-                  <th className="text-left px-4 py-3 font-semibold text-gray-600">Деңгей</th>
-                  <th className="px-4 py-3"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {filtered.map((word) => (
-                  <tr
-                    key={word.id}
-                    className={`hover:bg-gray-50 transition-colors ${learned[word.id] ? "opacity-60" : ""}`}
-                  >
-                    <td className="px-4 py-3 font-semibold text-gray-900">{word.word}</td>
-                    <td className="px-4 py-3 text-gray-400 font-mono text-xs">{word.transcription}</td>
-                    {(lang === "kz" || lang === "both") && (
-                      <td className="px-4 py-3 text-gray-700">{word.kz}</td>
-                    )}
-                    {(lang === "ru" || lang === "both") && (
-                      <td className="px-4 py-3 text-gray-700">{word.ru}</td>
-                    )}
-                    <td className="px-4 py-3">
-                      <span className={`text-xs font-bold px-2 py-0.5 rounded-lg border ${LEVEL_COLORS[word.level]}`}>
-                        {word.level}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <button
-                        onClick={() => toggleLearn(word.id)}
-                        className={`text-xs px-2 py-1 rounded-lg border transition-all ${
-                          learned[word.id]
-                            ? "bg-green-50 border-green-200 text-green-700"
-                            : "bg-gray-50 border-gray-200 text-gray-500 hover:border-green-200 hover:text-green-600"
-                        }`}
-                      >
-                        {learned[word.id] ? "✓ Үйрендім" : "Үйрену"}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {filtered.length === 0 && (
-          <div className="text-center py-16 text-gray-400">
-            <p className="text-4xl mb-3">🔍</p>
-            <p className="text-lg font-semibold">Сөз табылмады</p>
-            <p className="text-sm">Басқа сөзді іздеп көріңіз</p>
-          </div>
-        )}
+  return <div className="page vocabulary-page">
+    <PageHeader eyebrow="СӨЗДІК ДӘПТЕРІ" title="Әр сөз — жаңа мүмкіндік." description={`${VOCAB_WORDS.length} сөз, қазақша мағына және күнделікті мысалдар. Қайталайтын сөздеріңіз аккаунтыңызда сақталады.`} />
+    <section className="panel vocab-toolbar" aria-label="Сөздерді іздеу және сүзу">
+      <div className="vocab-search">
+        <label htmlFor="word-search">Сөзді іздеу</label>
+        <input id="word-search" type="search" value={search} onChange={(event) => { setSearch(event.target.value); setVisibleCount(24); }} placeholder="Мысалы: journey немесе саяхат" autoComplete="off" />
       </div>
-    </div>
-  );
-}
-
-function FlashCard({
-  word,
-  lang,
-  flipped,
-  learned,
-  onFlip,
-  onLearn,
-}: {
-  word: VocabWord;
-  lang: Lang;
-  flipped: boolean;
-  learned: boolean;
-  onFlip: () => void;
-  onLearn: () => void;
-}) {
-  return (
-    <div
-      className={`relative rounded-2xl border bg-white shadow-sm overflow-hidden transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${
-        learned ? "border-green-200 bg-green-50/30" : "border-gray-100"
-      }`}
-      style={{ minHeight: 180 }}
-      onClick={onFlip}
-    >
-      {/* Level badge */}
-      <div className="absolute top-3 left-3">
-        <span className={`text-xs font-bold px-2 py-0.5 rounded-lg border ${LEVEL_COLORS[word.level]}`}>
-          {word.level}
-        </span>
+      <div className="level-tabs" role="group" aria-label="Сөздік бөлімі">
+        <button className={`level-tab ${view === 'all' ? 'active' : ''}`} aria-pressed={view === 'all'} onClick={() => { setView('all'); setVisibleCount(24); }}>Барлық сөздер</button>
+        <button className={`level-tab ${view === 'saved' ? 'active' : ''}`} aria-pressed={view === 'saved'} onClick={() => { setView('saved'); setVisibleCount(24); }}>Сақталған {notebook ? savedIds.size : '…'}</button>
+        <button className={`level-tab ${view === 'reviewed' ? 'active' : ''}`} aria-pressed={view === 'reviewed'} onClick={() => { setView('reviewed'); setVisibleCount(24); }}>Қайталанған {notebook ? reviewedIds.size : '…'}</button>
       </div>
-
-      {/* Learned badge */}
-      {learned && (
-        <div className="absolute top-3 right-3 w-6 h-6 rounded-full bg-green-500 flex items-center justify-center">
-          <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-          </svg>
-        </div>
-      )}
-
-      <div className="p-5 pt-10">
-        {!flipped ? (
-          /* Front — English */
-          <>
-            <p className="text-xl font-bold text-gray-900">{word.word}</p>
-            <p className="text-xs text-gray-400 font-mono mt-0.5">{word.transcription}</p>
-            <p className="text-xs text-gray-400 mt-3 italic line-clamp-2">&ldquo;{word.example}&rdquo;</p>
-            <p className="text-xs text-gray-300 mt-3 text-center">Аударманы көру үшін басыңыз →</p>
-          </>
-        ) : (
-          /* Back — Translations */
-          <>
-            <p className="text-base font-bold text-gray-900 mb-3">{word.word}</p>
-            {(lang === "kz" || lang === "both") && (
-              <div className="flex items-start gap-2 mb-2">
-                <span className="text-base">🇰🇿</span>
-                <div>
-                  <p className="text-xs text-gray-400 font-medium">Қазақша</p>
-                  <p className="text-sm font-semibold text-gray-800">{word.kz}</p>
-                </div>
-              </div>
-            )}
-            {(lang === "ru" || lang === "both") && (
-              <div className="flex items-start gap-2 mb-2">
-                <span className="text-base">🇷🇺</span>
-                <div>
-                  <p className="text-xs text-gray-400 font-medium">Русский</p>
-                  <p className="text-sm font-semibold text-gray-800">{word.ru}</p>
-                </div>
-              </div>
-            )}
-            <p className="text-xs text-gray-400 mt-2 italic line-clamp-2">&ldquo;{word.example}&rdquo;</p>
-          </>
-        )}
+      <div className="level-tabs" role="group" aria-label="Сөздердің деңгейі">
+        <button className={`level-tab ${activeLevel === 'ALL' ? 'active' : ''}`} aria-pressed={activeLevel === 'ALL'} onClick={() => { setActiveLevel('ALL'); setVisibleCount(24); }}>Барлығы</button>
+        {levels.map((level) => <button className={`level-tab ${activeLevel === level ? 'active' : ''}`} key={level} aria-pressed={activeLevel === level} onClick={() => { setActiveLevel(level); setVisibleCount(24); }}>{level}</button>)}
       </div>
-
-      {/* Learn button — stops propagation */}
-      <div
-        className="border-t border-gray-50 px-5 py-2.5 flex justify-between items-center"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <span className="text-xs text-gray-400">{word.topic}</span>
-        <button
-          onClick={onLearn}
-          className={`text-xs px-3 py-1 rounded-lg border transition-all ${
-            learned
-              ? "bg-green-50 border-green-200 text-green-700"
-              : "bg-gray-50 border-gray-200 text-gray-500 hover:border-green-300 hover:text-green-600"
-          }`}
-        >
-          {learned ? "✓ Үйрендім" : "+ Үйрену"}
-        </button>
-      </div>
-    </div>
-  );
+    </section>
+    {error && <ErrorNotice message={error} retry={() => void load()} />}
+    {savedNotice && <p className="notice" role="status">{savedNotice}</p>}
+    {speechNotice && <p className="notice" role="status">{speechNotice}</p>}
+    {!canSpeak && !loading && <p className="notice">Бұл браузер сөзді дыбыстай алмайды. Транскрипция мен мысалдар қолжетімді.</p>}
+    {loading ? <Loading /> : !notebook ? null : <>
+      <div className="section-heading"><p aria-live="polite">{filtered.length} сөз табылды</p><small>«Қайталадым» — өз белгіңіз. XP сабақ нәтижесі үшін беріледі.</small></div>
+      {filtered.length === 0 ? <div className="panel empty-state"><Icon name="book" size={40} /><h2>{view === 'all' ? 'Сөз табылмады' : 'Әзірге сөз жоқ'}</h2><p>{view === 'all' ? 'Іздеу сөзін немесе деңгей сүзгісін өзгертіңіз.' : 'Сөздерді сақтап, мағынасын еске түсірген соң қайталанды деп белгілеңіз.'}</p><button className="button subtle" onClick={() => { setSearch(''); setView('all'); setActiveLevel('ALL'); }}>Барлық сөздерді көрсету</button></div> :
+        <div className="vocab-grid">{filtered.slice(0, visibleCount).map((word) => {
+          const saved = savedIds.has(word.id); const reviewed = reviewedIds.has(word.id); const open = revealed.has(word.id);
+          return <article className={`vocab-card ${reviewed ? 'reviewed' : ''}`} key={word.id}>
+            <div className="vocab-card-top"><span className="level-tag">{word.level}</span><button className="icon-button" aria-label={`«${word.word}» сөзін тыңдау`} title="Сөзді тыңдау" disabled={!canSpeak} onClick={() => speak(word)}><Icon name="sound" />{speakingId === word.id && <span className="sr-only">Дыбысталып жатыр</span>}</button></div>
+            <h2 lang="en">{word.word}</h2><p className="pronunciation" lang="en">{word.transcription}</p>
+            <p className="vocab-example" lang="en">{word.example}</p>
+            <button className="text-button" aria-expanded={open} aria-controls={`word-meaning-${word.id}`} onClick={() => reveal(word.id)}>{open ? 'Мағынасын жасыру' : 'Мағынасын ашу'}</button>
+            <div className="vocab-translation" id={`word-meaning-${word.id}`} hidden={!open}>{word.kz}</div>
+            <div className="vocab-actions"><button className={`button ${saved ? 'subtle' : 'primary'}`} disabled={pendingId !== null} onClick={() => void update(word, saved ? 'remove' : 'save')}><Icon name={saved ? 'check' : 'book'} size={17} />{pendingId === word.id ? 'Сақталуда…' : saved ? 'Сақталған · алып тастау' : 'Қайталауға сақтау'}</button>
+              {saved && <button className="text-button" disabled={pendingId !== null} onClick={() => void update(word, reviewed ? 'reset-review' : 'review')}>{reviewed ? 'Қайта жаттығу' : 'Қайталадым'}</button>}
+            </div>
+          </article>;
+        })}</div>}
+      {filtered.length > visibleCount && <div className="load-more"><button className="button subtle" onClick={() => setVisibleCount((count) => count + 24)}>Тағы {Math.min(24, filtered.length - visibleCount)} сөз көрсету</button></div>}
+    </>}
+  </div>;
 }

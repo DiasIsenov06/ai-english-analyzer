@@ -21,11 +21,7 @@ export default function ProtectedRoute({
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-bg-light flex items-center justify-center">
-        <div className="animate-pulse text-lg text-gray-500">
-          Загрузка...
-        </div>
-      </div>
+      <div className="loading-panel" role="status"><div className="loader"/>Аккаунт жүктелуде…</div>
     );
   }
 

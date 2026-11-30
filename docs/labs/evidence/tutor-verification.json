@@ -1,0 +1,32 @@
+{
+  "date": "2026-11-29",
+  "scope": "Offline curriculum tutor unit and mocked route tests only",
+  "command": "npx.cmd vitest run tests/unit/tutor.test.ts",
+  "test_files_passed": 1,
+  "tests_passed": 14,
+  "tests_failed": 0,
+  "database": "Mocked; no production writes",
+  "external_ai_calls": 0,
+  "verified": [
+    "bounded known-mode and known-lesson input",
+    "curriculum-grounded explanation",
+    "answer checking against previously offered exercise",
+    "numeric choice support and long-form evaluation boundary",
+    "unmeasured versus measured error-review state",
+    "corrupt legacy tutor state fallback",
+    "answers cannot silently switch the active lesson",
+    "authentication before history access",
+    "signed owner and source-scoped bounded history",
+    "malformed and oversized message rejection",
+    "transactional owner-scoped message pair without XP",
+    "database-backed rate-limit rejection before write",
+    "rolling 24-hour message bound",
+    "sanitized storage error response"
+  ],
+  "limitations": [
+    "No real provider evaluation",
+    "No human UAT or curriculum certification",
+    "No full-platform browser/build result claimed by this file",
+    "No remote CI or deployment result claimed"
+  ]
+}

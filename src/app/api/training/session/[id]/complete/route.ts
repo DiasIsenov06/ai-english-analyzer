@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getTokenFromRequest, verifyToken } from "@/lib/auth";
+import { isManagedLearningSession } from "@/lib/learning-session-guard";
 
 type Params = { id: string };
 
@@ -27,6 +28,9 @@ export async function POST(
     });
     if (!session || session.userId !== payload.userId) {
       return NextResponse.json({ error: "Не найдено" }, { status: 404 });
+    }
+    if (isManagedLearningSession(session.metaJson)) {
+      return NextResponse.json({ error: "Бұл жазбаны өз оқу бетінде өзгертіңіз." }, { status: 409 });
     }
 
     const body = await request.json().catch(() => ({}));

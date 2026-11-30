@@ -28,6 +28,7 @@ type AuthContextType = {
     goal?: string;
   }) => Promise<{ ok: boolean; error?: string }>;
   logout: () => void;
+  updateUser: (user: User) => void;
 };
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -59,7 +60,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    setIsLoading(false);
+    if (token) {
+      fetch('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } })
+        .then(async res => {
+          if (res.status === 401) {
+            localStorage.removeItem('token'); localStorage.removeItem('user'); setUser(null);
+          } else if (res.ok) {
+            const data = await res.json(); setUser(data.user); localStorage.setItem('user', JSON.stringify(data.user));
+          }
+        })
+        .catch(() => { /* API pages display network errors; keep the existing session for retry. */ })
+        .finally(() => setIsLoading(false));
+    } else setIsLoading(false);
   }, []);
 
   const login = async (email: string, password: string): Promise<boolean> => {
@@ -109,7 +121,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const json = await res.json();
 
       if (!res.ok) {
-        return { ok: false, error: json.error || "Ошибка регистрации" };
+        return { ok: false, error: json.error || "Тіркелу мүмкін болмады." };
       }
 
       const userToStore: User = {
@@ -130,7 +142,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       return {
         ok: false,
-        error: "Нет связи с сервером. Проверьте подключение.",
+        error: "Сервермен байланыс жоқ. Интернетті тексеріңіз.",
       };
     }
   };
@@ -142,9 +154,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     router.push("/login");
   };
 
+  const updateUser = (nextUser: User) => {
+    setUser(nextUser);
+    localStorage.setItem('user', JSON.stringify(nextUser));
+  };
+
   return (
     <AuthContext.Provider
-      value={{ user, isLoading, login, register, logout }}
+      value={{ user, isLoading, login, register, logout, updateUser }}
     >
       {children}
     </AuthContext.Provider>
