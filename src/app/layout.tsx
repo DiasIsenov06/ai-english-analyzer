@@ -3,6 +3,8 @@ import { Manrope } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import Nav from "@/components/Nav";
+import { CommunityProvider } from "@/context/CommunityContext";
+import { CommunityNotice } from "@/components/CommunityUI";
 
 const manrope = Manrope({ subsets: ["latin", "cyrillic"] });
 
@@ -20,8 +22,10 @@ export default function RootLayout({
     <html lang="kk">
       <body className={`${manrope.className} antialiased min-h-screen`}>
         <AuthProvider>
-          <Nav />
-          <main id="main-content" className="site-main">{children}</main>
+          <CommunityProvider>
+            <Nav />
+            <main id="main-content" className="site-main"><CommunityNotice />{children}</main>
+          </CommunityProvider>
         </AuthProvider>
       </body>
     </html>

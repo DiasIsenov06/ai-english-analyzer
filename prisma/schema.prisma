@@ -24,6 +24,12 @@ model User {
   studyPlans              StudyPlan[]
   trainingSessions        TrainingSession[]
   userVocabulary          UserVocabulary[]
+  communityProfile        CommunityProfile?
+  dailyCheckIns           DailyCheckIn[]
+  crystalTransactions     CrystalTransaction[]
+  friendshipsA            Friendship[] @relation("FriendshipA")
+  friendshipsB            Friendship[] @relation("FriendshipB")
+  leagueMemberships       LeagueMembership[]
 }
 
 model TestResult {
@@ -131,4 +137,91 @@ model TrainingMessage {
   role      String   // user, assistant, system
   content   String
   createdAt DateTime @default(now())
+}
+
+model CommunityProfile {
+  userId             String   @id
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  handle             String   @unique
+  displayName        String
+  avatarColor        String   @default("mint")
+  crystals           Int      @default(0)
+  freezes            Int      @default(0)
+  loginStreak        Int      @default(0)
+  longestLoginStreak Int      @default(0)
+  totalCheckInDays    Int      @default(0)
+  lastCheckInDate     String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model DailyCheckIn {
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dayKey          String
+  streakAfter     Int
+  crystalsAwarded Int      @default(0)
+  freezesUsed     Int      @default(0)
+  streakReset     Boolean  @default(false)
+  createdAt       DateTime @default(now())
+
+  @@id([userId, dayKey])
+}
+
+model CrystalTransaction {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reference    String   @unique
+  reason       String
+  amount       Int
+  balanceAfter Int
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model Friendship {
+  id            String   @id @default(cuid())
+  userAId       String
+  userBId       String
+  userA         User     @relation("FriendshipA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB         User     @relation("FriendshipB", fields: [userBId], references: [id], onDelete: Cascade)
+  requestedById String
+  status        String   @default("pending")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([userAId, userBId])
+  @@index([userAId, status])
+  @@index([userBId, status])
+}
+
+model LeagueGroup {
+  id          String   @id @default(cuid())
+  weekStart   String
+  ordinal     Int
+  settledAt   DateTime?
+  createdAt   DateTime @default(now())
+  memberships LeagueMembership[]
+
+  @@unique([weekStart, ordinal])
+}
+
+model LeagueMembership {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  leagueId  String
+  league    LeagueGroup @relation(fields: [leagueId], references: [id], onDelete: Cascade)
+  weekStart String
+  seat      Int
+  finalXp   Int?
+  finalRank Int?
+  prize     Int         @default(0)
+  joinedAt  DateTime    @default(now())
+
+  @@unique([userId, weekStart])
+  @@unique([leagueId, seat])
+  @@index([leagueId])
 }
