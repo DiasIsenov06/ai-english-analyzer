@@ -7,10 +7,14 @@ import { ErrorNotice, Meter } from '@/components/LearningUI';
 import { useCommunity } from '@/context/CommunityContext';
 import { useAuth } from '@/context/AuthContext';
 import { authFetch } from '@/lib/authFetch';
-import type { AvatarColor, CommunitySummary, FriendAction, PublicLearner } from '@/lib/community-types';
+import type { CommunitySummary, FriendAction, PublicLearner } from '@/lib/community-types';
+import Avatar from '@/components/Avatar';
+import AvatarEditor from '@/components/AvatarEditor';
+import ProfileNameField from '@/components/ProfileNameField';
+import { normalizeAvatar, DEFAULT_AVATAR, type AvatarConfig } from '@/lib/avatar';
 
-export function LearnerAvatar({ learner, large = false }: { learner: Pick<PublicLearner, 'displayName' | 'avatarColor'>; large?: boolean }) {
-  return <span className={'learner-avatar avatar-' + learner.avatarColor + (large ? ' large' : '')} aria-hidden="true">{Array.from(learner.displayName.trim())[0]?.toUpperCase() || 'B'}</span>;
+export function LearnerAvatar({ learner, large = false }: { learner: Pick<PublicLearner, 'displayName' | 'avatarColor'> & { avatar?: AvatarConfig }; large?: boolean }) {
+  return <span className={'learner-avatar illustrated-avatar avatar-' + learner.avatarColor + (large ? ' large' : '')} aria-hidden="true"><Avatar value={learner.avatar} decorative /></span>;
 }
 export function CopyButton({ value, label = 'Көшіру' }: { value: string; label?: string }) {
   const [status, setStatus] = useState('');
@@ -31,9 +35,8 @@ export function LearnerCard({ learner, busy, onAction }: { learner: PublicLearne
   return <article className="learner-card"><Link className="learner-identity" href={'/profile/' + encodeURIComponent(learner.userId)}><LearnerAvatar learner={learner} /><span><strong>{learner.displayName}</strong><small>@{learner.handle}</small></span></Link><div className="learner-metrics"><span><Icon name="bolt" size={16} />{learner.totalXp} XP</span><span><Icon name="flame" size={16} />{learner.streak} күн</span></div><div className="learner-card-actions"><FriendControls learner={learner} busy={busy} onAction={onAction} /></div></article>;
 }
 export function CommunityNotice() {
-  const { notice, dismissNotice } = useCommunity();
-  if (!notice) return null;
-  return <div className="community-notice" role="status"><Icon name="gift" size={22} /><p>{notice}</p><button className="icon-button" aria-label="Хабарламаны жабу" onClick={dismissNotice}><Icon name="close" size={17} /></button></div>;
+  const { notice, dismissNotice, summary } = useCommunity();
+  return <>{summary?.needsProfileName && <div className="community-notice name-choice-notice"><Icon name="user" size={22} /><p>Достарың сені танысын: өз атыңды таңдап, аватарыңды жаса.</p><Link className="button subtle small" href="/profile#profile-settings">Профильді баптау</Link></div>}{notice && <div className="community-notice" role="status"><Icon name="gift" size={22} /><p>{notice}</p><button className="icon-button" aria-label="Хабарламаны жабу" onClick={dismissNotice}><Icon name="close" size={17} /></button></div>}</>;
 }
 export function CommunityWallet({ compact = false }: { compact?: boolean }) {
   const { user } = useAuth();
@@ -52,17 +55,16 @@ export function CommunityDashboard() {
     <div className="community-shortcuts"><Link href="/friends"><Icon name="users" size={20} />Достар {summary && summary.incomingRequests > 0 && <span className="nav-count">{summary.incomingRequests}</span>}<Icon name="arrow" size={16} /></Link><Link href="/shop"><Icon name="shop" size={20} />Кристалл дүкені<Icon name="arrow" size={16} /></Link></div>
   </section>;
 }
-const colorLabels: Record<AvatarColor, string> = { mint: 'Жалбыз', purple: 'Күлгін', blue: 'Көгілдір', orange: 'Қызғылт сары' };
 export function ProfileEditor() {
   const { summary, updateSummary, error: contextError, refresh } = useCommunity();
   const [name, setName] = useState('');
-  const [color, setColor] = useState<AvatarColor>('mint');
+  const [avatar, setAvatar] = useState<AvatarConfig>({ ...DEFAULT_AVATAR });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const profileId = summary?.profile.userId;
   useEffect(() => {
-    if (summary) { setName(summary.profile.displayName); setColor(summary.profile.avatarColor); }
+    if (summary) { setName(summary.needsProfileName ? '' : summary.profile.displayName); setAvatar(normalizeAvatar(summary.profile.avatar)); }
     // Keep an in-progress edit intact when balance refreshes in the background.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileId]);
@@ -72,15 +74,15 @@ export function ProfileEditor() {
       // Finish any midnight/focus check-in before the profile PATCH snapshots
       // its wallet, so changing a nickname cannot hide a freshly earned bonus.
       await refresh();
-      const response = await authFetch('/api/community', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ displayName: name.trim(), avatarColor: color }) });
+      const response = await authFetch('/api/community', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ displayName: name.trim(), avatar }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Профиль сақталмады.');
-      updateSummary(data as CommunitySummary); setSaved(true);
+      updateSummary(data as CommunitySummary); setName(data.profile.displayName); setSaved(true);
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Қайта көріңіз.'); }
     finally { setBusy(false); }
   }
-  return <section className="panel profile-editor"><div className="panel-header"><div><h2>Достарың сені қалай көреді?</h2><p>Email басқа адамдарға көрсетілмейді.</p></div><Icon name="users" /></div>{!summary ? contextError ? <ErrorNotice message={contextError} retry={() => void refresh()} /> : <p className="muted" role="status">Профиль жүктелуде…</p> : <>
-    <form className="form-stack" onSubmit={save}><div className="form-field"><label htmlFor="display-name">Профильдегі атың</label><input id="display-name" value={name} onChange={event => { setName(event.target.value); setSaved(false); }} minLength={2} maxLength={32} required autoComplete="nickname" /></div><fieldset><legend>Аватар түсі</legend><div className="avatar-options">{(Object.keys(colorLabels) as AvatarColor[]).map(value => <button key={value} type="button" className={'avatar-option avatar-' + value} aria-label={colorLabels[value]} aria-pressed={color === value} onClick={() => { setColor(value); setSaved(false); }}>{color === value && <Icon name="check" size={19} />}</button>)}</div></fieldset>{error && <ErrorNotice message={error} />}<div className="actions"><button className="button primary small" disabled={busy || name.trim().length < 2}>{busy ? 'Сақталуда…' : 'Өзгерісті сақтау'}</button><Link className="text-button" href={'/profile/' + summary.profile.userId}>Профильді көру <Icon name="arrow" size={16} /></Link></div>{saved && <p className="success-text" role="status">Жаңа атың мен түсің сақталды.</p>}</form>
+  return <section className="panel profile-editor" id="profile-settings"><div className="panel-header"><div><p className="eyebrow">Өзіңді таныстыр</p><h2>Профиль баптаулары</h2><p>Бірегей атың мен өзің жасаған аватар достарыңа көрінеді.</p></div><Icon name="users" /></div>{!summary ? contextError ? <ErrorNotice message={contextError} retry={() => void refresh()} /> : <p className="muted" role="status">Профиль жүктелуде…</p> : <>
+    <form className="form-stack" onSubmit={save}><div className="profile-name-row"><ProfileNameField id="display-name" value={name} currentName={summary.needsProfileName ? '' : summary.profile.displayName} disabled={busy} onChange={value => { setName(value); setSaved(false); }} /><div className="profile-name-note"><Icon name="lock" size={20} /><p>Email басқа адамдарға көрсетілмейді. Оқу тарихың мен XP атыңды өзгерткенде сақталады.</p></div></div><div className="avatar-editor-heading"><h3>Аватарыңды құрастыр</h3><p>Әр бөлшегін өзің таңда. Өзгерісті төмендегі батырмамен сақта.</p></div><AvatarEditor value={avatar} disabled={busy} onChange={value => { setAvatar(value); setSaved(false); }} />{error && <ErrorNotice message={error} />}<div className="profile-save-row"><div className="actions"><button className="button primary" disabled={busy || name.trim().length < 2}>{busy ? 'Сақталуда…' : 'Өзгерісті сақтау'}</button><Link className="text-button" href={'/profile/' + summary.profile.userId}>Профильді көру <Icon name="arrow" size={16} /></Link></div><small>{saved ? 'Сақталған түрің барлық бетте көрсетіледі.' : 'Өзгерістер сақтау батырмасын басқанда қолданылады.'}</small></div>{saved && <p className="success-text" role="status">Атың мен аватарың сақталды.</p>}</form>
     <div className="friend-code"><small>Досың іздейтін код</small><strong>@{summary.profile.handle}</strong><CopyButton value={summary.profile.handle} label="Кодты көшіру" /></div></>}
   </section>;
 }

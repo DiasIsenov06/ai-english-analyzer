@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getTokenFromRequest, verifyToken } from "@/lib/auth";
+import { authenticateLearner as authenticate } from "@/lib/requestAuth";
 import { isManagedLearningSession } from "@/lib/learning-session-guard";
 
 type Params = { id: string };
@@ -11,17 +11,8 @@ export async function POST(
 ) {
   const resolvedParams = await params;
   try {
-    const token = getTokenFromRequest(request);
-    if (!token) {
-      return NextResponse.json({ error: "Не авторизован" }, { status: 401 });
-    }
-    const payload = await verifyToken(token);
-    if (!payload) {
-      return NextResponse.json(
-        { error: "Недействительный токен" },
-        { status: 401 }
-      );
-    }
+    const payload = await authenticate(request);
+    if (payload.response) return payload.response;
 
     const session = await prisma.trainingSession.findUnique({
       where: { id: resolvedParams.id },

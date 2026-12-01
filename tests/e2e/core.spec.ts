@@ -2,7 +2,7 @@ import { test, expect, APIRequestContext } from '@playwright/test';
 import { ALL_QUESTIONS } from '../../src/data/testQuestions';
 async function account(request:APIRequestContext,role:string){
  const email=`lab-${role}-${Date.now()}@example.invalid`;
- const response=await request.post('/api/auth/register',{data:{email,password:'SyntheticOnly42!',level:'A2',goal:'Speaking'}});
+ const response=await request.post('/api/auth/register',{data:{email,displayName:`Core ${role} ${Date.now()}`,password:'SyntheticOnly42!',level:'A2',goal:'Speaking'}});
  expect(response.status()).toBe(200);return {...await response.json(),email};
 }
 test('real DB: authentication, ownership, history, 28-day plan and atomic progress',async({request})=>{
@@ -43,6 +43,7 @@ test('training remains usable with AI disabled and protects sessions',async({req
 });
 test('browser: register, dashboard, responsive privacy and keyboard controls',async({page})=>{
  await page.goto('/register');await page.locator('input[type=email]').fill(`ui-${Date.now()}@example.invalid`);
+ await page.locator('#auth-name').fill(`Browser ${Date.now()}`);
  await page.locator('input[type=password]').fill('SyntheticOnly42!');
  await page.getByRole('button',{name:'Тіркелу',exact:true}).click();
  await expect(page).not.toHaveURL(/register/);

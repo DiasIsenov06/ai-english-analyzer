@@ -13,7 +13,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({ where: { email }, include: { communityProfile: { select: { displayName: true } } } });
 
     if (!user) {
       return NextResponse.json(
@@ -31,6 +31,8 @@ export async function POST(request: Request) {
       );
     }
 
+    if (user.isSuspended) return NextResponse.json({ error: "Аккаунтыңызға уақытша шектеу қойылған. Әкімшіге хабарласыңыз." }, { status: 403 });
+
     const token = await createToken({ userId: user.id, email: user.email });
 
     return NextResponse.json({
@@ -41,6 +43,8 @@ export async function POST(request: Request) {
         level: user.level,
         goal: user.goal,
         hasCompletedOnboarding: user.hasCompletedOnboarding,
+        role: user.role === 'admin' ? 'admin' : 'user',
+        displayName: user.communityProfile?.displayName,
       },
     });
   } catch (e) {

@@ -1,29 +1,47 @@
 import { curriculum, getLesson, type CefrLevel, type Exercise, type Lesson } from "@/data/curriculum";
 import { normalizeAnswer } from "@/lib/lesson-grading";
+import { VOCAB_WORDS } from "@/data/vocabularyData";
+import { normalizeTutorWord, type TutorWord } from "@/lib/tutor-word";
+import type { TutorCapability } from "@/lib/tutor-types";
 
 export const TUTOR_META = JSON.stringify({ source: "tutor", version: 1 });
 export const TUTOR_HISTORY_LIMIT = 40;
-export const TUTOR_MODES = ["practice", "explain", "review"] as const;
+export const TUTOR_MODES = ["chat", "translate", "practice", "explain", "review"] as const;
 export type TutorMode = (typeof TUTOR_MODES)[number];
 export type TutorInput = { content: string; mode: TutorMode; lessonId?: string };
 export type TutorState = { lessonId: string | null; exerciseId: string | null; practiceIndex: number; lastMode: TutorMode };
 export type TutorMistake = { lessonId: string; exerciseId: string; answer?: string };
 export type TutorContext = { level?: string | null; state?: TutorState; mistakes?: TutorMistake[]; hasAttempts?: boolean };
 
-export const tutorCapability = {
+export const tutorCapability: TutorCapability = {
   title: "Барыс · оқу көмекшісі",
   description: "Дайын сабақтарды қазақша түсіндіремін, қысқа тапсырмалар беремін және сақталған қателерді қайталауға көмектесемін.",
   limitations: [
     "Бұл чат AI-сыз жұмыс істейді: жауаптар тек сабақтар каталогы мен тексерілген нәтижелерден құралады.",
     "Еркін эссені, айтылымды немесе жалпы тіл деңгейін бағаламаймын. Чат үшін XP берілмейді.",
-    "AI арқылы еркін диалог бөлек провайдер қосылғанда ғана қолжетімді болады. Қазір сыртқы AI-ға мәтін жіберілмейді.",
+    "AI қосылмаған кезде аударма тек дайын сөздіктегі сөздермен шектеледі. Қазір сыртқы AI-ға мәтін жіберілмейді.",
   ],
   modes: [
+    { id: "chat", label: "Еркін сұрақ", description: "Сөз сұра, тақырыпты түсін немесе жаттығуды баста." },
+    { id: "translate", label: "Сөз аудару", description: "Ағылшын–қазақ аудармасы, мысал және сөздікке сақталатын карточка." },
     { id: "practice" as const, label: "Жаттығу", description: "Бір сұраққа қысқа жауап беріп, эталонмен салыстырыңыз." },
     { id: "explain" as const, label: "Түсіндіру", description: "Таңдалған сабақтың ережесі мен мысалдары." },
     { id: "review" as const, label: "Қателерді қайталау", description: "Сақталған сабақ нәтижелеріндегі қателерді талдау." },
   ],
 };
+
+export function getTutorCapability(aiEnabled: boolean): TutorCapability {
+  if (!aiEnabled) return tutorCapability;
+  return {
+    ...tutorCapability,
+    description: "Қазақша түсіндіретін AI көмекші: сөз аудармасы, ағылшынша жаттығу және жауаптарыңа түсініктеме.",
+    limitations: [
+      "Сөзді аударып, мысалмен түсіндіремін. Карточкадағы батырмамен оны өз сөздігіңе сақтай аласың.",
+      "Жаттығу сұрасаң, тапсырма беремін және жауабыңды талдаймын. Чат үшін XP берілмейді; сабақ прогресі өзгермейді.",
+      "AI қателесуі мүмкін. Осы чаттың соңғы хабарламалары мен таңдалған оқу тақырыбы жауап дайындау үшін Groq қызметіне жіберіледі.",
+    ],
+  };
+}
 
 export function validateTutorInput(value: unknown): TutorInput | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -86,7 +104,41 @@ function practiceCommand(content: string) {
   return /^(жаттығу|бастау|келесі|жаңа тапсырма|практика|practice|start|next|help|жаттығуды бастау)[.!?\s]*$/i.test(content.trim());
 }
 
-export function buildOfflineTutorReply(input: TutorInput, context: TutorContext = {}) {
+function dictionaryWords(content: string): TutorWord[] {
+  const query = content.normalize('NFC').toLocaleLowerCase().replace(/[^\p{L}\p{N}'-]+/gu, ' ').trim();
+  const quoted = content.match(/[«“"]([^»”"]{1,100})[»”"]/)?.[1]?.toLocaleLowerCase().trim();
+  const matches = VOCAB_WORDS.filter(word => {
+    const keys = [word.word, ...word.kz.split(/[,;/]/)].map(key => key.trim().toLocaleLowerCase());
+    return keys.some(key => key === query || key === quoted || (' ' + query + ' ').includes(' ' + key + ' '));
+  });
+  matches.sort((a, b) => Number(b.word.toLowerCase() === quoted || b.word.toLowerCase() === query || b.kz.toLowerCase() === query) - Number(a.word.toLowerCase() === quoted || a.word.toLowerCase() === query || a.kz.toLowerCase() === query));
+  return matches.slice(0, 6).map(normalizeTutorWord).filter((word): word is TutorWord => word !== null);
+}
+
+type OfflineTutorReply = { reply: string; words: TutorWord[]; state: TutorState; lesson: { id: string; title: string; level: string } | null };
+
+export function buildOfflineTutorReply(input: TutorInput, context: TutorContext = {}): OfflineTutorReply {
+  if (input.mode === 'chat') {
+    const text = input.content.trim();
+    const practiceRequest = practiceCommand(text) || /(?:жаттығу|тапсырма).{0,24}(?:бер|баста|ұсын|жаса)/i.test(text) || /^(?:(?:can|could|would) you |please )?(?:give(?: me)?|start|create|make).{0,35}(?:exercise|practice|quiz|question)/i.test(text);
+    if (practiceRequest) return buildOfflineTutorReply({ ...input, mode: 'practice', content: 'Бастау' }, context);
+    if (/^(?:сақталған\s+)?қателер(?:ім(?:ді)?|ді)?(?:\s+(?:көрсет|қайталайық|талда))?[.!?\s]*$/i.test(text) || /^(?:review|show)(?:\s+my)?\s+mistakes[.!?\s]*$/i.test(text)) return buildOfflineTutorReply({ ...input, mode: 'review' }, context);
+    if (/аудар|ағылшынша|қазақшасы|мағына|деген\s+не/i.test(text) || /^(?:(?:can|could) you |please )?translate\b|^what (?:does|is)\b.*(?:mean|meaning)|^meaning of\b/i.test(text)) return buildOfflineTutorReply({ ...input, mode: 'translate' }, context);
+    if (/түсіндір|^(?:(?:can|could) you |please )?explain\b/i.test(text)) return buildOfflineTutorReply({ ...input, mode: 'explain' }, context);
+    // A short English answer can also be a dictionary entry or mention "practice".
+    // Finish that specific exercise before interpreting bare words as new intents.
+    if (context.state?.lastMode === 'practice' && context.state.exerciseId) return buildOfflineTutorReply({ ...input, mode: 'practice' }, context);
+    if (dictionaryWords(text).some(word => word.word.toLowerCase() === text.toLowerCase() || word.kz.toLowerCase() === text.toLowerCase())) return buildOfflineTutorReply({ ...input, mode: 'translate' }, context);
+    if (/grammar/i.test(text)) return buildOfflineTutorReply({ ...input, mode: 'explain' }, context);
+    return { reply: 'Сәлем! Қазір AI-сыз режимдемін. Дайын сөздіктен сөз аударып бере аламын (мысалы, «hello сөзін аудар»), сабақ ережесін түсіндіремін немесе «Жаттығу бер» десең тапсырма ұсынамын. Еркін сұрақтарға AI жауабы Groq қосылғанда қолжетімді болады.', words: [], state: { ...(context.state ?? parseTutorState(null)), lastMode: 'chat' }, lesson: null };
+  }
+  if (input.mode === 'translate') {
+    const words = dictionaryWords(input.content);
+    return {
+      reply: words.length ? `Дайын сөздіктен табылған аударма:\n\n${words.map(word => `${word.word} — ${word.kz}\nМысал: ${word.example}`).join('\n\n')}\n\nКерек сөзді төмендегі карточкадан сөздігіңе сақтай аласың.` : 'Бұл сөз дайын сөздіктен табылмады. Қазір AI-сыз режимдемін, сондықтан аударманы ойдан қоспаймын. Groq қосылғанда жаңа сөздер мен сөйлемдерді де аударып бере аламын.',
+      words, state: { ...(context.state ?? parseTutorState(null)), exerciseId: null, lastMode: 'translate' }, lesson: null,
+    };
+  }
   const lesson = chooseTutorLesson(input, context);
   const state: TutorState = { lessonId: lesson.id, exerciseId: null, practiceIndex: 0, lastMode: input.mode };
   const heading = `${lesson.level} · ${lesson.title}`;
@@ -115,7 +167,7 @@ export function buildOfflineTutorReply(input: TutorInput, context: TutorContext 
       state.exerciseId = previousExercise.id;
       state.practiceIndex = index;
       reply = `Мен еркін мәтінді немесе эссені бағаламаймын. Төмендегі бір тапсырмаға қысқа жауап беріңіз.\n\n${exerciseText(previousExercise)}`;
-      return { reply, state, lesson: { id: lesson.id, title: lesson.title, level: lesson.level } };
+      return { reply, words: [], state, lesson: { id: lesson.id, title: lesson.title, level: lesson.level } };
     }
     if (isAnswer) {
       const answer = submittedAnswer(previousExercise, input.content);
@@ -129,12 +181,13 @@ export function buildOfflineTutorReply(input: TutorInput, context: TutorContext 
     state.practiceIndex = index;
     reply = `${feedback}${heading} · ${index + 1}/${lesson.exercises.length}\n\n${exerciseText(exercise)}\n\nБұл — чаттағы жаттығу. XP және сақталатын сабақ прогресі оқу жолында есептеледі.`;
   }
-  return { reply, state, lesson: { id: lesson.id, title: lesson.title, level: lesson.level } };
+  return { reply, words: [], state, lesson: { id: lesson.id, title: lesson.title, level: lesson.level } };
 }
 
 export function tutorSuggestions(level?: string | null, lessonId?: string | null) {
   const lesson = (lessonId ? getLesson(lessonId) : undefined) || curriculum.find(l => l.level === (level as CefrLevel)) || curriculum[0];
   return [
+    { label: "Сөзді аудар", content: "hello сөзін қазақшаға аудар", mode: "translate" as const },
     { label: "Ережені түсіндір", content: `${lesson.title} тақырыбын түсіндір`, mode: "explain" as const, lessonId: lesson.id },
     { label: "Бірге жаттығайық", content: "Жаттығуды бастау", mode: "practice" as const, lessonId: lesson.id },
     { label: "Қателерімді қайталайық", content: "Сақталған қателерімді көрсет", mode: "review" as const },

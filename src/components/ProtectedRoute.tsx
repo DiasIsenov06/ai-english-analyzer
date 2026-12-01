@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 
 export default function ProtectedRoute({
@@ -11,13 +11,17 @@ export default function ProtectedRoute({
 }) {
   const { user, isLoading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const redirectAdmin = user?.role === 'admin' && pathname !== '/admin' && !pathname.startsWith('/admin/');
 
   useEffect(() => {
     if (isLoading) return;
     if (!user) {
       router.replace("/login");
+    } else if (redirectAdmin) {
+      router.replace('/admin');
     }
-  }, [user, isLoading, router]);
+  }, [user, isLoading, redirectAdmin, router]);
 
   if (isLoading) {
     return (
@@ -25,7 +29,7 @@ export default function ProtectedRoute({
     );
   }
 
-  if (!user) {
+  if (!user || redirectAdmin) {
     return null;
   }
 

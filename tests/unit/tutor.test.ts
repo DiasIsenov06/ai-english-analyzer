@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { curriculum } from "@/data/curriculum";
 import { buildOfflineTutorReply, parseTutorState, TUTOR_HISTORY_LIMIT, TUTOR_META, tutorCapability, validateTutorInput } from "@/lib/tutor";
 
@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
     $transaction: vi.fn(),
   },
 }));
-vi.mock("@/lib/requestAuth", () => ({ authenticate: mocks.auth }));
+vi.mock("@/lib/requestAuth", () => ({ authenticate: mocks.auth, authenticateLearner: mocks.auth }));
 vi.mock("@/lib/prisma", () => ({ prisma: mocks.db }));
 import { GET, POST } from "@/app/api/tutor/route";
 
@@ -21,6 +21,7 @@ function post(body: unknown) { return POST(new Request("http://localhost/api/tut
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv('GROQ_TUTOR_ENABLED', 'false');
   mocks.auth.mockResolvedValue({ userId: "alice" });
   mocks.db.$transaction.mockImplementation(async fn => fn(mocks.db));
   mocks.db.$queryRaw.mockResolvedValue([]);
@@ -32,8 +33,33 @@ beforeEach(() => {
   mocks.db.trainingMessage.create.mockResolvedValue({});
   mocks.db.trainingSession.update.mockImplementation(async args => ({ id: "alice-tutor", metricsJson: args.data.metricsJson, messages: [] }));
 });
+afterEach(() => vi.unstubAllEnvs());
 
 describe("offline curriculum tutor", () => {
+  it('translates known words into saveable cards and does not invent unknown translations', () => {
+    const known = buildOfflineTutorReply({ content: 'hello сөзін қазақшаға аудар', mode: 'chat' });
+    expect(known.words).toHaveLength(1);
+    expect(known.words[0]).toMatchObject({ word: 'hello', kz: 'сәлем', level: 'A1' });
+    expect(known.state.lastMode).toBe('translate');
+    const unknown = buildOfflineTutorReply({ content: 'qxzyxyz', mode: 'translate' });
+    expect(unknown.words).toEqual([]);
+    expect(unknown.reply).toContain('табылмады');
+    const practice = buildOfflineTutorReply({ content: 'Жаттығу бер', mode: 'chat' });
+    expect(practice.state.exerciseId).toBeTruthy();
+  });
+  it('keeps short dictionary words and sentences mentioning practice attached to the active exercise', () => {
+    const start = buildOfflineTutorReply({ content: 'Жаттығу бер', mode: 'chat', lessonId: lesson().id });
+    for (const content of ['hello', 'I practice every day']) {
+      const followup = buildOfflineTutorReply({ content, mode: 'chat' }, { state: start.state });
+      const explicitPractice = buildOfflineTutorReply({ content, mode: 'practice' }, { state: start.state });
+      expect(followup).toEqual(explicitPractice);
+      expect(followup.words).toEqual([]);
+      expect(followup.state.exerciseId).not.toBe(start.state.exerciseId);
+    }
+    const translation = buildOfflineTutorReply({ content: 'hello сөзін аудар', mode: 'chat' }, { state: start.state });
+    expect(translation.words[0].word).toBe('hello');
+    expect(translation.state.lastMode).toBe('translate');
+  });
   it("accepts only known modes, real lessons and bounded text", () => {
     expect(validateTutorInput({ content: "Сәлем", mode: "practice", lessonId: lesson().id })).toBeTruthy();
     for (const value of [null, [], { content: "", mode: "practice" }, { content: "x".repeat(2001), mode: "practice" }, { content: "hi", mode: "admin" }, { content: "hi", mode: "practice", lessonId: "invented" }]) expect(validateTutorInput(value)).toBeNull();

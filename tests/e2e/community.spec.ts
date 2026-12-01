@@ -24,7 +24,7 @@ async function json<T>(response: APIResponse, status = 200): Promise<T> {
 async function account(request: APIRequestContext, label: string, initialize = true): Promise<Account> {
   const email = 'community-' + label + '-' + randomUUID() + '@example.invalid';
   const data = await json<{ token: string; user: { id: string } }>(await request.post('/api/auth/register', {
-    data: { email, password, level: 'A1', goal: 'Private synthetic goal for community testing' },
+    data: { email, displayName: 'Community ' + randomUUID().slice(0, 12), password, level: 'A1', goal: 'Private synthetic goal for community testing' },
   }));
   ownedUsers.add(data.user.id);
   const result = { id: data.user.id, email, token: data.token, headers: { Authorization: 'Bearer ' + data.token } };
@@ -118,7 +118,7 @@ test('private community APIs require authentication and enforce two-party friend
   expect(publicResult.profile.achievements.find(item => item.id === 'first-friend')?.earned).toBe(true);
   const serialized = JSON.stringify(publicResult);
   for (const privateValue of [alice.email, password, 'Private synthetic goal', 'password', 'metricsJson', 'feedback', 'testResults']) expect(serialized).not.toContain(privateValue);
-  expect(Object.keys(publicResult.profile).sort()).toEqual(['achievements', 'avatarColor', 'completedLessons', 'displayName', 'friendship', 'handle', 'joinedAt', 'longestStreak', 'streak', 'totalLessons', 'totalXp', 'userId'].sort());
+  expect(Object.keys(publicResult.profile).sort()).toEqual(['achievements', 'avatar', 'avatarColor', 'completedLessons', 'displayName', 'friendship', 'handle', 'joinedAt', 'longestStreak', 'streak', 'totalLessons', 'totalXp', 'userId'].sort());
   await friend(request, alice, bob, 'remove');
   expect(await db.friendship.count({ where: { userAId, userBId } })).toBe(0);
 

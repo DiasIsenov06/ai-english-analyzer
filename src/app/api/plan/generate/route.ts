@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { authenticate } from "@/lib/requestAuth";
+import { authenticateLearner as authenticate } from "@/lib/requestAuth";
 import { buildCurriculumSchedule, CURRICULUM_PLAN_SOURCE, diagnosticWeakFocus, learnerLevel, parsePlanMeta } from "@/lib/plan-curriculum";
 import { dateKey, deriveLearningProgress } from "@/lib/learning-progress";
 import { getLesson } from "@/data/curriculum";

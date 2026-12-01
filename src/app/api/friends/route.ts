@@ -1,4 +1,4 @@
-import { authenticate } from '@/lib/requestAuth';
+import { authenticateLearner as authenticate } from '@/lib/requestAuth';
 import { communityFailure, communityJson, readCommunityBody, validUserId } from '@/lib/community-http';
 import { changeFriendship, getFriends } from '@/lib/community-service';
 import { CommunityError } from '@/lib/community-store';

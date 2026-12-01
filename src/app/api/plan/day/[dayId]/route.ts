@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { authenticate } from "@/lib/requestAuth";
+import { authenticateLearner as authenticate } from "@/lib/requestAuth";
 import { CURRICULUM_PLAN_SOURCE, parsePlanMeta } from "@/lib/plan-curriculum";
 type Context = { params: Promise<{ dayId: string }> };
 export async function GET(request: Request, { params }: Context) {

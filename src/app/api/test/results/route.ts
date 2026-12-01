@@ -1,20 +1,14 @@
 import { NextResponse } from "next/server";
 import { submitAssessmentRequest } from "@/lib/assessment";
 import { prisma } from "@/lib/prisma";
-import { verifyToken, getTokenFromRequest } from "@/lib/auth";
+import { authenticateLearner as authenticate } from "@/lib/requestAuth";
 
 export const POST = submitAssessmentRequest;
 
 export async function GET(request: Request) {
   try {
-    const token = getTokenFromRequest(request);
-    if (!token) {
-      return NextResponse.json({ error: "Не авторизован" }, { status: 401 });
-    }
-    const payload = await verifyToken(token);
-    if (!payload) {
-      return NextResponse.json({ error: "Недействительный токен" }, { status: 401 });
-    }
+    const payload = await authenticate(request);
+    if (payload.response) return payload.response;
     const results = await prisma.testResult.findMany({
       where: { userId: payload.userId },
       orderBy: { createdAt: "desc" },

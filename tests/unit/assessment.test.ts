@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   db: { $transaction: vi.fn(), $queryRaw: vi.fn(), testResult: { create: vi.fn(), findFirst: vi.fn(), findMany: vi.fn() }, user: { update: vi.fn() } },
 }));
-vi.mock("@/lib/requestAuth", () => ({ authenticate: mocks.auth }));
+vi.mock("@/lib/requestAuth", () => ({ authenticate: mocks.auth, authenticateLearner: mocks.auth }));
 vi.mock("@/lib/prisma", () => ({ prisma: mocks.db }));
 
 import { ALL_QUESTIONS } from "@/data/testQuestions";

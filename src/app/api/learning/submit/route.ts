@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { authenticate } from "@/lib/requestAuth";
+import { authenticateLearner as authenticate } from "@/lib/requestAuth";
 import { LearningError, readLearningBody, submitLesson } from "@/lib/learning-service";
 
 export async function POST(request: Request) {

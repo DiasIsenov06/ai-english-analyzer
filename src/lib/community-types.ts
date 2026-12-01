@@ -1,9 +1,10 @@
 import type { LearningAchievement } from './learning-types';
+import type { AvatarConfig } from './avatar';
 
 export type FriendshipStatus = 'self' | 'none' | 'incoming' | 'outgoing' | 'friends';
 export type AvatarColor = 'mint' | 'purple' | 'blue' | 'orange';
 export type PublicLearner = {
-  userId: string; handle: string; displayName: string; avatarColor: AvatarColor;
+  userId: string; handle: string; displayName: string; avatarColor: AvatarColor; avatar: AvatarConfig;
   totalXp: number; streak: number; friendship: FriendshipStatus;
 };
 export type PublicProfile = PublicLearner & {
@@ -15,6 +16,7 @@ export type CommunitySummary = {
   streak: number; longestStreak: number; totalCheckInDays: number; checkedInToday: boolean;
   lastCheckInDate: string | null; nextBonusIn: number; bonusAmount: number; incomingRequests: number;
   timezone: string;
+  needsProfileName: boolean;
 };
 export type CheckInResponse = {
   summary: CommunitySummary;

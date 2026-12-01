@@ -3,6 +3,7 @@ import { effectiveLoginStreak, nextCheckIn, friendshipStatusFor, calendarDayDist
 const mocks = vi.hoisted(() => ({
   tx: {
     $queryRaw: vi.fn(),
+    user: { findUnique: vi.fn() },
     communityProfile: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
     crystalTransaction: { findUnique: vi.fn(), create: vi.fn() },
   },
@@ -78,6 +79,7 @@ describe('shared transaction primitives', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.tx.$queryRaw.mockResolvedValue([{ id: 'present' }]);
+    mocks.tx.user.findUnique.mockImplementation(async ({ where }) => ({ id: where.id, role: 'user' }));
     mocks.tx.communityProfile.findUnique.mockResolvedValue({ userId: 'alice', crystals: 0 });
     mocks.tx.communityProfile.update.mockResolvedValue({ userId: 'alice', crystals: 25 });
     mocks.tx.crystalTransaction.findUnique.mockResolvedValue(null);

@@ -10,7 +10,7 @@ const password = 'SyntheticLearningOnly42!';
 type Account = { token: string; email: string; user: { id: string; email: string }; headers: { Authorization: string } };
 async function account(request: APIRequestContext, label: string): Promise<Account> {
   const email = `learning-${label}-${randomUUID()}@example.invalid`;
-  const response = await request.post('/api/auth/register', { data: { email, password, level: 'A1', goal: 'Everyday English' } });
+  const response = await request.post('/api/auth/register', { data: { email, displayName: 'Learner ' + randomUUID().slice(0, 12), password, level: 'A1', goal: 'Everyday English' } });
   expect(response.status()).toBe(200);
   const data = await response.json();
   return { ...data, email, headers: { Authorization: `Bearer ${data.token}` } };

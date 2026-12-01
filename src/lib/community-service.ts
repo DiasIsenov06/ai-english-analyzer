@@ -1,14 +1,17 @@
 import type { CommunityProfile, Friendship, Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { dateKey, deriveLearningProgress, LEARNING_TIMEZONE, type LessonSessionRecord } from './learning-progress';
-import { awardCrystals, CommunityError, ensureCommunityProfile, lockCommunityUsers } from './community-store';
+import { assertLearnerAccount, awardCrystals, CommunityError, ensureCommunityProfile, lockCommunityUsers } from './community-store';
 import { effectiveLoginStreak, FREEZE_PRICE, friendshipStatusFor, MAX_FREEZES, MAX_FRIENDS, MAX_PENDING_REQUESTS, nextCheckIn, STREAK_BONUS_CRYSTALS, STREAK_BONUS_INTERVAL } from './community-rules';
 import type { AvatarColor, CheckInResponse, CommunitySummary, FriendAction, FriendsResponse, PublicLearner, PublicProfile, ShopResponse } from './community-types';
 import type { LearningAchievement, LearningProgress } from './learning-types';
+import { normalizeAvatar, validateAvatar } from './avatar';
+import { normalizeProfileName, profileNameKey, ProfileNameError, PROFILE_NAME_TAKEN } from './profile-name';
 
 const transactionOptions = { isolationLevel: 'ReadCommitted' as const, maxWait: 15_000, timeout: 30_000 };
 const avatarColors: AvatarColor[] = ['mint', 'purple', 'blue', 'orange'];
-const friendshipWhere = (userId: string) => ({ OR: [{ userAId: userId }, { userBId: userId }] });
+// A role change must immediately hide stale relationships from lists, counters and limits.
+const friendshipWhere = (userId: string) => ({ OR: [{ userAId: userId }, { userBId: userId }], userA: { role: 'user' }, userB: { role: 'user' } });
 const otherUser = (friendship: Friendship, userId: string) => friendship.userAId === userId ? friendship.userBId : friendship.userAId;
 
 export async function ensureCommunityAccount(userId: string, now = new Date()) {
@@ -38,6 +41,7 @@ function publicLearner(profile: CommunityProfile, viewerId: string, progress: Le
   return {
     userId: profile.userId, handle: profile.handle, displayName: profile.displayName,
     avatarColor: avatarColors.includes(profile.avatarColor as AvatarColor) ? profile.avatarColor as AvatarColor : 'mint',
+    avatar: normalizeAvatar(profile.avatarConfig),
     totalXp: progress.totalXp, streak: effectiveLoginStreak(profile, now),
     friendship: friendshipStatusFor(viewerId, profile.userId, friendship),
   };
@@ -63,6 +67,7 @@ async function summaryFromProfile(profile: CommunityProfile, now: Date): Promise
     checkedInToday: profile.lastCheckInDate === dateKey(now), lastCheckInDate: profile.lastCheckInDate,
     nextBonusIn: STREAK_BONUS_INTERVAL - streak % STREAK_BONUS_INTERVAL,
     bonusAmount: STREAK_BONUS_CRYSTALS, incomingRequests, timezone: LEARNING_TIMEZONE,
+    needsProfileName: !profile.nameChosen,
   };
 }
 
@@ -98,21 +103,36 @@ export async function checkIn(userId: string, now?: Date): Promise<CheckInRespon
   return { summary: await getCommunitySummary(userId, now), checkIn: receipt };
 }
 
-export async function updateCommunityProfile(userId: string, displayName: unknown, avatarColor: unknown, now?: Date): Promise<CommunitySummary> {
-  if (typeof displayName !== 'string' || [...displayName.trim()].length < 2 || [...displayName.trim()].length > 32 || /[\p{Cc}\p{Cf}<>]/u.test(displayName)) throw new CommunityError(400, 'Атыңыз 2–32 таңбадан тұруы керек.');
-  if (typeof avatarColor !== 'string' || !avatarColors.includes(avatarColor as AvatarColor)) throw new CommunityError(400, 'Профиль түсін таңдаңыз.');
-  await prisma.$transaction(async tx => {
-    await lockCommunityUsers(tx, [userId]);
-    await ensureCommunityProfile(tx, userId, now ?? new Date());
-    await tx.communityProfile.update({ where: { userId }, data: { displayName: displayName.trim(), avatarColor } });
-  }, transactionOptions);
+export async function updateCommunityProfile(userId: string, displayName: unknown, avatarColor?: unknown, now?: Date, avatar?: unknown): Promise<CommunitySummary> {
+  let name: ReturnType<typeof normalizeProfileName>;
+  try { name = normalizeProfileName(displayName); }
+  catch (error) { if (error instanceof ProfileNameError) throw new CommunityError(400, error.message); throw error; }
+  if (avatarColor !== undefined && (typeof avatarColor !== 'string' || !avatarColors.includes(avatarColor as AvatarColor))) throw new CommunityError(400, 'Профиль түсін таңдаңыз.');
+  const avatarConfig = avatar === undefined ? undefined : validateAvatar(avatar);
+  if (avatarConfig === null) throw new CommunityError(400, 'Аватар нұсқалары дұрыс емес. Қайта таңдаңыз.');
+  try {
+    await prisma.$transaction(async tx => {
+      await lockCommunityUsers(tx, [userId]);
+      await ensureCommunityProfile(tx, userId, now ?? new Date());
+      const taken = await tx.communityProfile.findUnique({ where: { nameKey: name.nameKey }, select: { userId: true } });
+      if (taken && taken.userId !== userId) throw new CommunityError(409, PROFILE_NAME_TAKEN);
+      await tx.communityProfile.update({ where: { userId }, data: {
+        ...name, nameChosen: true,
+        ...(avatarColor === undefined ? {} : { avatarColor: avatarColor as AvatarColor }),
+        ...(avatarConfig === undefined ? {} : { avatarConfig: { ...avatarConfig } }),
+      } });
+    }, transactionOptions);
+  } catch (error) {
+    if ((error as { code?: string })?.code === 'P2002') throw new CommunityError(409, PROFILE_NAME_TAKEN);
+    throw error;
+  }
   return getCommunitySummary(userId, now);
 }
 
 export async function getFriends(userId: string, now = new Date()): Promise<FriendsResponse> {
   await ensureCommunityAccount(userId, now);
   const friendships = await prisma.friendship.findMany({ where: friendshipWhere(userId), orderBy: { updatedAt: 'desc' } });
-  const profiles = await prisma.communityProfile.findMany({ where: { userId: { in: friendships.map(friendship => otherUser(friendship, userId)) } } });
+  const profiles = await prisma.communityProfile.findMany({ where: { userId: { in: friendships.map(friendship => otherUser(friendship, userId)) }, user: { role: 'user' } } });
   const people = new Map((await learners(profiles, userId, friendships, now)).map(person => [person.userId, person]));
   const result: FriendsResponse = { friends: [], incoming: [], outgoing: [] };
   for (const friendship of friendships) {
@@ -131,6 +151,7 @@ export async function changeFriendship(userId: string, targetUserId: string, act
   await prisma.$transaction(async tx => {
     await lockCommunityUsers(tx, [userAId, userBId]);
     await ensureCommunityProfile(tx, userId, now);
+    await assertLearnerAccount(tx, targetUserId, 404);
     const target = await tx.communityProfile.findUnique({ where: { userId: targetUserId } });
     if (!target) throw new CommunityError(404, 'Бұл пайдаланушының ортақ профилі әлі ашылмаған.');
     const existing = await tx.friendship.findUnique({ where: { userAId_userBId: { userAId, userBId } } });
@@ -175,7 +196,7 @@ export async function searchPeople(userId: string, query: string, now = new Date
   if ([...q].length < 2 || [...q].length > 40 || /[\p{Cc}\p{Cf}]/u.test(q)) throw new CommunityError(400, 'Іздеуге 2–40 таңба енгізіңіз.');
   await ensureCommunityAccount(userId, now);
   const profiles = await prisma.communityProfile.findMany({
-    where: { userId: { not: userId }, OR: [{ handle: { contains: q, mode: 'insensitive' } }, { displayName: { contains: q, mode: 'insensitive' } }] },
+    where: { userId: { not: userId }, user: { role: 'user' }, OR: [{ handle: { contains: q, mode: 'insensitive' } }, { displayName: { contains: q, mode: 'insensitive' } }, ...(profileNameKey(q) ? [{ nameKey: { contains: profileNameKey(q) } }] : [])] },
     orderBy: [{ displayName: 'asc' }, { userId: 'asc' }], take: 20,
   });
   const friendships = await prisma.friendship.findMany({ where: { ...friendshipWhere(userId), AND: { OR: [{ userAId: { in: profiles.map(profile => profile.userId) } }, { userBId: { in: profiles.map(profile => profile.userId) } }] } } });
@@ -184,7 +205,7 @@ export async function searchPeople(userId: string, query: string, now = new Date
 
 export async function getPublicProfile(viewerId: string, targetUserId: string, now = new Date()): Promise<PublicProfile> {
   await ensureCommunityAccount(viewerId, now);
-  const profile = await prisma.communityProfile.findUnique({ where: { userId: targetUserId } });
+  const profile = await prisma.communityProfile.findUnique({ where: { userId: targetUserId, user: { role: 'user' } } });
   if (!profile) throw new CommunityError(404, 'Профиль табылмады.');
   const [userAId, userBId] = [viewerId, targetUserId].sort();
   const [progressMap, relationship, friendCount, leaguePrizes] = await Promise.all([

@@ -10,11 +10,12 @@ const mocks = vi.hoisted(() => ({
     trainingMessage: { create: vi.fn() }, user: { findUnique: vi.fn() }, testResult: { findFirst: vi.fn() },
   },
 }));
-vi.mock("@/lib/requestAuth", () => ({ authenticate: mocks.auth }));
+vi.mock("@/lib/requestAuth", () => ({ authenticate: mocks.auth, authenticateLearner: mocks.auth }));
 vi.mock("@/lib/auth", () => ({ getTokenFromRequest: () => "signed-token", verifyToken: mocks.verifyToken }));
 vi.mock("@/lib/prisma", () => ({ prisma: mocks.db }));
 
 import { getLesson } from "@/data/curriculum";
+import { VOCAB_WORDS } from "@/data/vocabularyData";
 import { POST as start } from "@/app/api/learning/start/route";
 import { POST as submit } from "@/app/api/learning/submit/route";
 import { GET as progress } from "@/app/api/learning/progress/route";
@@ -198,7 +199,7 @@ describe("legacy route bypass prevention", () => {
 describe("durable vocabulary notebook", () => {
   it("requires authentication and starts empty without creating a record", async () => {
     const response = await getVocabulary(request("vocabulary"));
-    expect(await response.json()).toEqual({ savedWordIds: [], reviewedWordIds: [], updatedAt: null });
+    expect(await response.json()).toEqual({ savedWordIds: [], reviewedWordIds: [], customWords: [], updatedAt: null });
     expect(mocks.db.trainingSession.create).not.toHaveBeenCalled();
     mocks.auth.mockResolvedValue({ response: NextResponse.json({ error: "Кіріңіз" }, { status: 401 }) });
     expect((await updateVocabulary(request("vocabulary", { wordId: 1, action: "save" }))).status).toBe(401);
@@ -262,5 +263,115 @@ describe("durable vocabulary notebook", () => {
     expect((await getVocabulary(request("vocabulary"))).status).toBe(409);
     expect((await updateVocabulary(request("vocabulary", { wordId: 2, action: "save" }))).status).toBe(409);
     expect(mocks.db.trainingSession.update).not.toHaveBeenCalled();
+  });
+});
+
+const chatWord = { word: 'stargazing', kz: 'жұлдыздарды тамашалау', transcription: '/ˈstɑːrɡeɪzɪŋ/', example: 'We enjoy stargazing on clear nights.', level: 'B1' };
+function saveChatWord(word: unknown = chatWord) { return updateVocabulary(request('vocabulary', { action: 'save-custom', word })); }
+
+describe('private chat vocabulary cards', () => {
+  it('persists a custom word alongside catalog choices and preserves it during catalog updates', async () => {
+    await updateVocabulary(request('vocabulary', { wordId: 1, action: 'save' }));
+    const saved = await (await saveChatWord()).json();
+    expect(saved.savedWordIds).toEqual([1]);
+    expect(saved.customWords).toHaveLength(1);
+    expect(saved.customWords[0]).toMatchObject({ ...chatWord, reviewed: false });
+    expect(saved.customWords[0].id).toMatch(/^custom_/);
+    expect(typeof saved.customWords[0].createdAt).toBe('string');
+    await updateVocabulary(request('vocabulary', { wordId: 1, action: 'review' }));
+    await updateVocabulary(request('vocabulary', { wordId: 2, action: 'save' }));
+    const loaded = await (await getVocabulary(request('vocabulary'))).json();
+    expect(loaded.savedWordIds).toEqual([1, 2]);
+    expect(loaded.reviewedWordIds).toEqual([1]);
+    expect(loaded.customWords).toEqual(saved.customWords);
+    expect((await (await progress(request('progress'))).json()).totalXp).toBe(0);
+    expect(mocks.db.$queryRaw.mock.calls.every(call => call[1] === 'alice')).toBe(true);
+  });
+
+  it('deduplicates case/spacing variants and preserves a reviewed card on repeated save', async () => {
+    const first = await (await saveChatWord()).json();
+    const id = first.customWords[0].id;
+    await updateVocabulary(request('vocabulary', { customWordId: id, action: 'review' }));
+    const again = await (await saveChatWord({ ...chatWord, word: '  STARGAZING  ', kz: 'жұлдыздарды  тамашалау' })).json();
+    expect(again.customWords).toHaveLength(1);
+    expect(again.customWords[0]).toMatchObject({ id, reviewed: true });
+    expect(mocks.db.trainingSession.create).toHaveBeenCalledOnce();
+    expect(mocks.db.trainingSession.update).toHaveBeenCalledOnce();
+    const otherMeaning = await (await saveChatWord({ ...chatWord, kz: 'басқа мағына' })).json();
+    expect(otherMeaning.customWords).toHaveLength(2);
+  });
+
+  it('reuses a matching catalog entry without creating a duplicate or dropping review state', async () => {
+    await updateVocabulary(request('vocabulary', { wordId: 1, action: 'save' }));
+    await updateVocabulary(request('vocabulary', { wordId: 1, action: 'review' }));
+    const existing = VOCAB_WORDS.find(word => word.id === 1)!;
+    const result = await (await saveChatWord({ ...existing, word: existing.word.toUpperCase(), kz: ' ' + existing.kz + ' ' })).json();
+    expect(result.savedWordIds).toEqual([1]);
+    expect(result.reviewedWordIds).toEqual([1]);
+    expect(result.customWords).toEqual([]);
+  });
+
+  it('keeps custom cards private and rejects writes to another learner’s card ID', async () => {
+    const first = await (await saveChatWord()).json();
+    const id = first.customWords[0].id;
+    const original = mocks.sessions[0].metricsJson;
+    mocks.auth.mockResolvedValue({ userId: 'bob' });
+    mocks.db.$queryRaw.mockResolvedValue([{ id: 'bob' }]);
+    expect((await (await getVocabulary(new Request('http://localhost/api/vocabulary-progress?userId=alice'))).json()).customWords).toEqual([]);
+    expect((await updateVocabulary(request('vocabulary', { customWordId: id, action: 'remove' }))).status).toBe(404);
+    expect(mocks.sessions[0].metricsJson).toBe(original);
+    mocks.auth.mockResolvedValue({ response: NextResponse.json({ error: 'Кіріңіз' }, { status: 401 }) });
+    expect((await saveChatWord()).status).toBe(401);
+  });
+
+  it('reviews, resets and removes only the selected custom card', async () => {
+    await updateVocabulary(request('vocabulary', { wordId: 1, action: 'save' }));
+    const first = await (await saveChatWord()).json();
+    const id = first.customWords[0].id;
+    expect((await (await updateVocabulary(request('vocabulary', { customWordId: id, action: 'review' }))).json()).customWords[0].reviewed).toBe(true);
+    expect((await (await updateVocabulary(request('vocabulary', { customWordId: id, action: 'reset-review' }))).json()).customWords[0].reviewed).toBe(false);
+    const removed = await (await updateVocabulary(request('vocabulary', { customWordId: id, action: 'remove' }))).json();
+    expect(removed.savedWordIds).toEqual([1]);
+    expect(removed.customWords).toEqual([]);
+  });
+
+  it('rejects malformed cards, mixed targets and client-owned state before writing', async () => {
+    for (const word of [null, {}, { ...chatWord, word: '<script>alert(1)</script>' }, { ...chatWord, kz: '\u0000hidden' }, { ...chatWord, example: '' }, { ...chatWord, word: 'x'.repeat(81) }, { ...chatWord, level: 'C3' }]) expect((await saveChatWord(word)).status).toBe(400);
+    for (const body of [{ action: 'save-custom', word: chatWord, userId: 'bob' }, { action: 'save-custom', word: chatWord, wordId: 1 }, { action: 'save', customWordId: 'custom_fake' }, { action: 'review', wordId: 1, customWordId: 'custom_fake' }]) expect((await updateVocabulary(request('vocabulary', body))).status).toBe(400);
+    expect(mocks.db.trainingSession.create).not.toHaveBeenCalled();
+    expect(mocks.db.trainingSession.update).not.toHaveBeenCalled();
+  });
+
+  it('reads old notebooks and adds custom cards without losing previous saved and reviewed words', async () => {
+    await updateVocabulary(request('vocabulary', { wordId: 1, action: 'save' }));
+    mocks.sessions[0].metricsJson = JSON.stringify({ schemaVersion: 1, savedWordIds: [1, 2], reviewedWordIds: [1] });
+    expect((await (await getVocabulary(request('vocabulary'))).json()).customWords).toEqual([]);
+    const result = await (await saveChatWord()).json();
+    expect(result.savedWordIds).toEqual([1, 2]);
+    expect(result.reviewedWordIds).toEqual([1]);
+    expect(result.customWords).toHaveLength(1);
+  });
+
+  it('reports corrupt custom cards instead of deleting them during later catalog writes', async () => {
+    const first = await (await saveChatWord()).json();
+    const entry = first.customWords[0];
+    for (const customWords of [null, [{ ...entry, word: '<img>' }], [entry, entry], [{ ...entry, createdAt: 'not-a-date' }]]) {
+      const stored = JSON.stringify({ schemaVersion: 1, savedWordIds: [1], reviewedWordIds: [], customWords });
+      mocks.sessions[0].metricsJson = stored;
+      expect((await getVocabulary(request('vocabulary'))).status).toBe(409);
+      expect((await updateVocabulary(request('vocabulary', { wordId: 2, action: 'save' }))).status).toBe(409);
+      expect(mocks.sessions[0].metricsJson).toBe(stored);
+    }
+  });
+
+  it('bounds custom storage while permitting catalog saves and duplicate saves at the limit', async () => {
+    await saveChatWord();
+    const customWords = Array.from({ length: 500 }, (_, index) => ({ ...chatWord, word: 'term ' + index, id: 'custom_00000000-0000-0000-0000-' + String(index).padStart(12, '0'), reviewed: false, createdAt: '2026-12-01T00:00:00.000Z' }));
+    mocks.sessions[0].metricsJson = JSON.stringify({ schemaVersion: 1, savedWordIds: [], reviewedWordIds: [], customWords });
+    expect((await saveChatWord()).status).toBe(409);
+    expect((await saveChatWord({ ...chatWord, word: 'TERM 0' })).status).toBe(200);
+    const catalog = await (await updateVocabulary(request('vocabulary', { wordId: 1, action: 'save' }))).json();
+    expect(catalog.savedWordIds).toEqual([1]);
+    expect(catalog.customWords).toHaveLength(500);
   });
 });

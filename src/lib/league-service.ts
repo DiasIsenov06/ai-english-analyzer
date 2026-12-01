@@ -1,9 +1,10 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
 import { LEARNING_TIMEZONE, type LessonSessionRecord } from './learning-progress';
-import { CommunityError, awardCrystals, ensureCommunityProfile, lockCommunityUsers } from './community-store';
+import { CommunityError, assertLearnerAccount, awardCrystals, ensureCommunityProfile, lockCommunityUsers } from './community-store';
 import { effectiveLoginStreak, friendshipStatusFor } from './community-rules';
 import type { AvatarColor, LeagueResponse, LeagueRow } from './community-types';
+import { normalizeAvatar } from './avatar';
 import { availableLeagueSeat, LEAGUE_CAPACITY, LEAGUE_PRIZES, leagueWeek, leagueWindow, rankLeague, summarizeLeagueXp, type LeagueScore } from './league-rules';
 
 const transactionOptions = { isolationLevel: 'ReadCommitted' as const, maxWait: 20_000, timeout: 30_000 };
@@ -36,8 +37,14 @@ export async function settleLeagueIfEnded(leagueId: string, now?: Date): Promise
     // Lesson submission uses the same User lock. Wait for any in-flight lesson to commit
     // before computing its ended-week score; lock all users in the common sorted order.
     await lockCommunityUsers(tx, group.memberships.map(member => member.userId));
-    const scores = await scoresFor(tx, group.memberships.map(member => member.userId), group.weekStart, settledAt);
-    const ranked = rankLeague(group.memberships.map(member => ({ userId: member.userId, ...scores.get(member.userId)! })));
+    // An older membership may belong to an account that is now an administrator.
+    // Check current roles after the locks: administrators never affect rank or rewards.
+    const participants = await tx.user.findMany({
+      where: { id: { in: group.memberships.map(member => member.userId) }, role: 'user' },
+      select: { id: true },
+    });
+    const scores = await scoresFor(tx, participants.map(member => member.id), group.weekStart, settledAt);
+    const ranked = rankLeague(participants.map(member => ({ userId: member.id, ...scores.get(member.id)! })));
     for (const row of ranked) {
       await tx.leagueMembership.update({
         where: { userId_weekStart: { userId: row.userId, weekStart: group.weekStart } },
@@ -59,6 +66,10 @@ async function joinCurrentWeek(userId: string, now?: Date) {
       return await prisma.$transaction(async tx => {
         const weekStart = leagueWeek(now ?? new Date()).weekStart;
         await leagueLock(tx, 'aea:league:assign:' + weekStart);
+        // Keep lock order consistent with settlement: league first, then User.
+        // A role change between community sync and assignment must not admit an admin.
+        await lockCommunityUsers(tx, [userId]);
+        await assertLearnerAccount(tx, userId);
         const joinedAt = now ?? new Date();
         if (leagueWeek(joinedAt).weekStart !== weekStart) throw new WeekRolledOver();
         const existing = await tx.leagueMembership.findUnique({ where: { userId_weekStart: { userId, weekStart } } });
@@ -67,6 +78,9 @@ async function joinCurrentWeek(userId: string, now?: Date) {
           where: { weekStart }, orderBy: { ordinal: 'desc' },
           include: { memberships: { select: { seat: true } } },
         });
+        // Occupied DB seats remain reserved even if an old admin membership is hidden.
+        // The one-time cleanup releases those seats; filtering them here would collide
+        // with the unique (leagueId, seat) constraint before cleanup has run.
         let seat = last && !last.settledAt ? availableLeagueSeat(last.memberships.map(member => member.seat)) : null;
         let groupId = last?.id;
         if (seat === null) {
@@ -109,7 +123,8 @@ export async function getLeagueOverview(userId: string, now?: Date): Promise<Lea
   const membership = await syncLeagueForUser(userId, now);
   const snapshotTime = now ?? new Date();
   return prisma.$transaction(async tx => {
-    const group = await tx.leagueGroup.findUnique({ where: { id: membership.leagueId }, include: { memberships: true } });
+    await assertLearnerAccount(tx, userId);
+    const group = await tx.leagueGroup.findUnique({ where: { id: membership.leagueId }, include: { memberships: { where: { user: { role: 'user' } } } } });
     if (!group) throw new CommunityError(404, 'Лига табылмады. Бетті жаңартыңыз.');
     const userIds = group.memberships.map(member => member.userId);
     const [scores, profiles, friendships, past] = await Promise.all([
@@ -121,7 +136,7 @@ export async function getLeagueOverview(userId: string, now?: Date): Promise<Lea
       tx.leagueMembership.findMany({
         where: { userId, weekStart: { lt: group.weekStart }, finalRank: { not: null }, league: { settledAt: { not: null } } },
         orderBy: { weekStart: 'desc' }, take: 12,
-        include: { league: { select: { _count: { select: { memberships: true } } } } },
+        include: { league: { select: { _count: { select: { memberships: { where: { user: { role: 'user' } } } } } } } },
       }),
     ]);
     const profileMap = new Map(profiles.map(profile => [profile.userId, profile]));
@@ -135,6 +150,7 @@ export async function getLeagueOverview(userId: string, now?: Date): Promise<Lea
       return {
         userId: profile.userId, handle: profile.handle, displayName: profile.displayName,
         avatarColor: (['mint', 'purple', 'blue', 'orange'].includes(profile.avatarColor) ? profile.avatarColor : 'mint') as AvatarColor,
+        avatar: normalizeAvatar(profile.avatarConfig),
         totalXp: row.totalXp, streak: effectiveLoginStreak(profile, snapshotTime),
         friendship: friendshipStatusFor(userId, row.userId, friend), isMe: row.userId === userId,
         weeklyXp: group.settledAt ? final.finalXp ?? row.weeklyXp : row.weeklyXp,

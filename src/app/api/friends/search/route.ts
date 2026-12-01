@@ -1,4 +1,4 @@
-import { authenticate } from '@/lib/requestAuth';
+import { authenticateLearner as authenticate } from '@/lib/requestAuth';
 import { communityFailure, communityJson } from '@/lib/community-http';
 import { searchPeople } from '@/lib/community-service';
 

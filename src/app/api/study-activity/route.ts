@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { authenticate } from "@/lib/requestAuth";
+import { authenticateLearner as authenticate } from "@/lib/requestAuth";
 
 export async function GET(request: Request) {
   try {

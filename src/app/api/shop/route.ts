@@ -1,4 +1,4 @@
-import { authenticate } from '@/lib/requestAuth';
+import { authenticateLearner as authenticate } from '@/lib/requestAuth';
 import { communityFailure, communityJson, readCommunityBody } from '@/lib/community-http';
 import { buyFreeze, getShop } from '@/lib/community-service';
 import { syncLeagueForUser } from '@/lib/league-service';

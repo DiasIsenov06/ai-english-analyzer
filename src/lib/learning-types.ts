@@ -67,4 +67,5 @@ export type LearningProgress = {
 export type StartLessonResponse = { attemptId: string; lessonId: string; startedAt: string; resumed: boolean };
 export type SubmitLessonResponse = { result: LessonResult; alreadySubmitted: boolean; progress: LearningProgress };
 
-export type VocabularyNotebook = { savedWordIds: number[]; reviewedWordIds: number[]; updatedAt: string | null };
+export type SavedTutorWord = import('@/lib/tutor-word').TutorWord & { id: string; reviewed: boolean; createdAt: string };
+export type VocabularyNotebook = { savedWordIds: number[]; reviewedWordIds: number[]; customWords: SavedTutorWord[]; updatedAt: string | null };

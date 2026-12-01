@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { authenticate } from '@/lib/requestAuth';
+import { authenticateLearner as authenticate } from '@/lib/requestAuth';
 import { CommunityError } from '@/lib/community-store';
 import { getLeagueOverview } from '@/lib/league-service';
 

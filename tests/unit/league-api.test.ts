@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextResponse } from 'next/server';
 
 const mocks = vi.hoisted(() => ({ authenticate: vi.fn(), overview: vi.fn() }));
-vi.mock('@/lib/requestAuth', () => ({ authenticate: mocks.authenticate }));
+vi.mock('@/lib/requestAuth', () => ({ authenticate: mocks.authenticate, authenticateLearner: mocks.authenticate }));
 vi.mock('@/lib/league-service', () => ({ getLeagueOverview: mocks.overview }));
 
 import { GET } from '@/app/api/league/route';

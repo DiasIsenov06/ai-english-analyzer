@@ -4,7 +4,7 @@ const mocks=vi.hoisted(()=>({
   db: { studyPlan: {findFirst:vi.fn(),create:vi.fn()}, studyPlanDay:{findFirst:vi.fn(),update:vi.fn()}, studyTask:{updateMany:vi.fn()},
     testResult:{findFirst:vi.fn()}, user:{findUnique:vi.fn()}, trainingSession:{findMany:vi.fn()}, $queryRaw:vi.fn(), $transaction:vi.fn() },
 }));
-vi.mock("@/lib/requestAuth",()=>({authenticate:mocks.auth}));
+vi.mock("@/lib/requestAuth",()=>({authenticate:mocks.auth,authenticateLearner:mocks.auth}));
 vi.mock("@/lib/prisma",()=>({prisma:mocks.db}));
 import { GET as plan } from "../../src/app/api/plan/current/route";
 import { PATCH as patchDay, GET as getDay } from "../../src/app/api/plan/day/[dayId]/route";

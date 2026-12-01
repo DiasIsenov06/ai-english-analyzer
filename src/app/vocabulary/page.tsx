@@ -10,6 +10,7 @@ import type { VocabularyNotebook } from '@/lib/learning-types';
 
 const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
 type WordAction = 'save' | 'remove' | 'review' | 'reset-review';
+type NotebookWord = Omit<VocabWord, 'id'> & { id: number | string; custom?: boolean; reviewed?: boolean };
 
 export default function VocabularyPage() {
   return <ProtectedRoute><VocabularyContent /></ProtectedRoute>;
@@ -19,14 +20,14 @@ function VocabularyContent() {
   const [notebook, setNotebook] = useState<VocabularyNotebook | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [pendingId, setPendingId] = useState<number | null>(null);
+  const [pendingId, setPendingId] = useState<number | string | null>(null);
   const [activeLevel, setActiveLevel] = useState<VocabWord['level'] | 'ALL'>('ALL');
   const [view, setView] = useState<'all' | 'saved' | 'reviewed'>('all');
   const [search, setSearch] = useState('');
-  const [revealed, setRevealed] = useState<Set<number>>(new Set());
+  const [revealed, setRevealed] = useState<Set<number | string>>(new Set());
   const [visibleCount, setVisibleCount] = useState(24);
   const [canSpeak, setCanSpeak] = useState(false);
-  const [speakingId, setSpeakingId] = useState<number | null>(null);
+  const [speakingId, setSpeakingId] = useState<number | string | null>(null);
   const [speechNotice, setSpeechNotice] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
   const utterance = useRef<SpeechSynthesisUtterance | null>(null);
@@ -44,24 +45,31 @@ function VocabularyContent() {
 
   useEffect(() => {
     void load();
+    const requestedView = new URLSearchParams(window.location.search).get('view');
+    if (requestedView === 'saved' || requestedView === 'reviewed') setView(requestedView);
     setCanSpeak('speechSynthesis' in window && 'SpeechSynthesisUtterance' in window);
     return () => { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); };
   }, [load]);
 
   const savedIds = useMemo(() => new Set(notebook?.savedWordIds ?? []), [notebook]);
   const reviewedIds = useMemo(() => new Set(notebook?.reviewedWordIds ?? []), [notebook]);
+  const customWords = useMemo<NotebookWord[]>(() => (notebook?.customWords ?? []).map(word => ({ ...word, ru: '', topic: 'Чаттан', custom: true })), [notebook]);
+  const savedCount = savedIds.size + customWords.length;
+  const reviewedCount = reviewedIds.size + customWords.filter(word => word.reviewed).length;
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
-    return VOCAB_WORDS.filter((word) => (activeLevel === 'ALL' || word.level === activeLevel) &&
-      (view === 'all' || (view === 'saved' ? savedIds.has(word.id) : reviewedIds.has(word.id))) &&
+    // Put new chat cards first in the personal notebook; keep the catalog order in All.
+    const candidates: NotebookWord[] = view === 'all' ? [...VOCAB_WORDS, ...customWords] : [...customWords, ...VOCAB_WORDS];
+    return candidates.filter((word) => (activeLevel === 'ALL' || word.level === activeLevel) &&
+      (view === 'all' || (view === 'saved' ? word.custom || (typeof word.id === 'number' && savedIds.has(word.id)) : word.custom ? word.reviewed : typeof word.id === 'number' && reviewedIds.has(word.id))) &&
       (!query || `${word.word} ${word.kz} ${word.ru} ${word.topic}`.toLocaleLowerCase().includes(query)));
-  }, [activeLevel, view, search, savedIds, reviewedIds]);
+  }, [activeLevel, view, search, savedIds, reviewedIds, customWords]);
 
-  async function update(word: VocabWord, action: WordAction) {
+  async function update(word: NotebookWord, action: WordAction) {
     if (pendingId !== null) return;
     setPendingId(word.id); setError(''); setSavedNotice('');
     try {
-      const response = await authFetch('/api/vocabulary-progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ wordId: word.id, action }) });
+      const response = await authFetch('/api/vocabulary-progress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(typeof word.id === 'string' ? { customWordId: word.id, action } : { wordId: word.id, action }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Өзгеріс сақталмады.');
       setNotebook(data);
@@ -70,7 +78,7 @@ function VocabularyContent() {
     finally { setPendingId(null); }
   }
 
-  function speak(word: VocabWord) {
+  function speak(word: NotebookWord) {
     if (!canSpeak) return;
     window.speechSynthesis.cancel();
     const voice = new SpeechSynthesisUtterance(word.word);
@@ -88,12 +96,12 @@ function VocabularyContent() {
     window.speechSynthesis.speak(voice);
   }
 
-  function reveal(id: number) {
+  function reveal(id: number | string) {
     setRevealed((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   }
 
   return <div className="page vocabulary-page">
-    <PageHeader eyebrow="СӨЗДІК ДӘПТЕРІ" title="Әр сөз — жаңа мүмкіндік." description={`${VOCAB_WORDS.length} сөз, қазақша мағына және күнделікті мысалдар. Қайталайтын сөздеріңіз аккаунтыңызда сақталады.`} />
+    <PageHeader eyebrow="СӨЗДІК ДӘПТЕРІ" title="Әр сөз — жаңа мүмкіндік." description={`${VOCAB_WORDS.length} дайын сөз, қазақша мағына және күнделікті мысалдар. Чаттан қосқан сөздеріңіз де осы жеке дәптерде сақталады.`} />
     <section className="panel vocab-toolbar" aria-label="Сөздерді іздеу және сүзу">
       <div className="vocab-search">
         <label htmlFor="word-search">Сөзді іздеу</label>
@@ -101,8 +109,8 @@ function VocabularyContent() {
       </div>
       <div className="level-tabs" role="group" aria-label="Сөздік бөлімі">
         <button className={`level-tab ${view === 'all' ? 'active' : ''}`} aria-pressed={view === 'all'} onClick={() => { setView('all'); setVisibleCount(24); }}>Барлық сөздер</button>
-        <button className={`level-tab ${view === 'saved' ? 'active' : ''}`} aria-pressed={view === 'saved'} onClick={() => { setView('saved'); setVisibleCount(24); }}>Сақталған {notebook ? savedIds.size : '…'}</button>
-        <button className={`level-tab ${view === 'reviewed' ? 'active' : ''}`} aria-pressed={view === 'reviewed'} onClick={() => { setView('reviewed'); setVisibleCount(24); }}>Қайталанған {notebook ? reviewedIds.size : '…'}</button>
+        <button className={`level-tab ${view === 'saved' ? 'active' : ''}`} aria-pressed={view === 'saved'} onClick={() => { setView('saved'); setVisibleCount(24); }}>Сақталған {notebook ? savedCount : '…'}</button>
+        <button className={`level-tab ${view === 'reviewed' ? 'active' : ''}`} aria-pressed={view === 'reviewed'} onClick={() => { setView('reviewed'); setVisibleCount(24); }}>Қайталанған {notebook ? reviewedCount : '…'}</button>
       </div>
       <div className="level-tabs" role="group" aria-label="Сөздердің деңгейі">
         <button className={`level-tab ${activeLevel === 'ALL' ? 'active' : ''}`} aria-pressed={activeLevel === 'ALL'} onClick={() => { setActiveLevel('ALL'); setVisibleCount(24); }}>Барлығы</button>
@@ -117,9 +125,9 @@ function VocabularyContent() {
       <div className="section-heading"><p aria-live="polite">{filtered.length} сөз табылды</p><small>«Қайталадым» — өз белгіңіз. XP сабақ нәтижесі үшін беріледі.</small></div>
       {filtered.length === 0 ? <div className="panel empty-state"><Icon name="book" size={40} /><h2>{view === 'all' ? 'Сөз табылмады' : 'Әзірге сөз жоқ'}</h2><p>{view === 'all' ? 'Іздеу сөзін немесе деңгей сүзгісін өзгертіңіз.' : 'Сөздерді сақтап, мағынасын еске түсірген соң қайталанды деп белгілеңіз.'}</p><button className="button subtle" onClick={() => { setSearch(''); setView('all'); setActiveLevel('ALL'); }}>Барлық сөздерді көрсету</button></div> :
         <div className="vocab-grid">{filtered.slice(0, visibleCount).map((word) => {
-          const saved = savedIds.has(word.id); const reviewed = reviewedIds.has(word.id); const open = revealed.has(word.id);
+          const saved = Boolean(word.custom || (typeof word.id === 'number' && savedIds.has(word.id))); const reviewed = word.custom ? Boolean(word.reviewed) : typeof word.id === 'number' && reviewedIds.has(word.id); const open = revealed.has(word.id);
           return <article className={`vocab-card ${reviewed ? 'reviewed' : ''}`} key={word.id}>
-            <div className="vocab-card-top"><span className="level-tag">{word.level}</span><button className="icon-button" aria-label={`«${word.word}» сөзін тыңдау`} title="Сөзді тыңдау" disabled={!canSpeak} onClick={() => speak(word)}><Icon name="sound" />{speakingId === word.id && <span className="sr-only">Дыбысталып жатыр</span>}</button></div>
+            <div className="vocab-card-top"><span className="level-tag">{word.level}</span>{word.custom && <span className="chip mint">Чаттан</span>}<button className="icon-button" aria-label={`«${word.word}» сөзін тыңдау`} title="Сөзді тыңдау" disabled={!canSpeak} onClick={() => speak(word)}><Icon name="sound" />{speakingId === word.id && <span className="sr-only">Дыбысталып жатыр</span>}</button></div>
             <h2 lang="en">{word.word}</h2><p className="pronunciation" lang="en">{word.transcription}</p>
             <p className="vocab-example" lang="en">{word.example}</p>
             <button className="text-button" aria-expanded={open} aria-controls={`word-meaning-${word.id}`} onClick={() => reveal(word.id)}>{open ? 'Мағынасын жасыру' : 'Мағынасын ашу'}</button>

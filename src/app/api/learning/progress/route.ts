@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { authenticate } from "@/lib/requestAuth";
+import { authenticateLearner as authenticate } from "@/lib/requestAuth";
 import { LearningError, loadLearningProgress } from "@/lib/learning-service";
 
 export const dynamic = "force-dynamic";

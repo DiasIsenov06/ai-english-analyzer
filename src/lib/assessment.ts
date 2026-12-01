@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { ALL_QUESTIONS, getLevelFromScore, getStrengthsAndWeaknesses } from "@/data/testQuestions";
-import { authenticate } from "@/lib/requestAuth";
+import { authenticateLearner as authenticate } from "@/lib/requestAuth";
 import { prisma } from "@/lib/prisma";
 
 export class AssessmentError extends Error {

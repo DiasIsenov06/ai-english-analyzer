@@ -1,0 +1,29 @@
+.tutor-page .chat-panel { align-self: start; min-width: 0; }
+.tutor-page .chat-head > div { min-width: 0; }
+.tutor-page .chat-head > .chip { flex-shrink: 0; }
+.tutor-page .tutor-message-meta { display: flex; align-items: center; justify-content: space-between; gap: 12px; white-space: normal; margin-bottom: 7px; }
+.tutor-page .tutor-message-meta small { margin: 0; }
+.tutor-page .tutor-message-meta > span { font-size: .62rem; color: var(--muted); }
+.tutor-page .tutor-message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tutor-page .tutor-word-list { display: grid; gap: 12px; margin-top: 18px; white-space: normal; }
+.tutor-page .tutor-word-card { min-width: 0; padding: 16px; border: 1px solid rgba(126, 226, 198, .26); background: rgba(126, 226, 198, .05); border-radius: 16px; }
+.tutor-page .tutor-word-heading { display: flex; gap: 12px; justify-content: space-between; align-items: flex-start; }
+.tutor-page .tutor-word-heading h3 { margin: 0; font-size: 1.15rem; line-height: 1.35; overflow-wrap: anywhere; }
+.tutor-page .tutor-word-pronunciation { font-size: .78rem; color: var(--muted); margin: 4px 0 8px; }
+.tutor-page .tutor-word-meaning { margin: 8px 0; font-weight: 600; overflow-wrap: anywhere; }
+.tutor-page .tutor-word-example { margin: 8px 0 14px; font-size: .85rem; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
+.tutor-page .tutor-word-card .button { min-height: 38px; white-space: normal; }
+.tutor-page .tutor-status-note { font-size: .78rem; line-height: 1.6; margin: 0; padding: 12px 20px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.tutor-page .tutor-save-notice { padding: 0 20px 12px; font-size: .8rem; line-height: 1.6; margin: 0; }
+.tutor-page .tutor-save-notice a { color: var(--mint); text-decoration: underline; text-underline-offset: 3px; }
+.tutor-page .tutor-side-title { font-size: 1.05rem; margin-bottom: 20px; }
+.tutor-page .tutor-lesson { margin-top: 24px; }
+.tutor-page .tutor-last-lesson { font-size: .75rem; color: var(--muted); margin-top: 15px; }
+.tutor-page .tutor-side-description { color: var(--muted); font-size: .85rem; line-height: 1.7; margin: 0 0 18px; }
+.tutor-page .tutor-lesson-link { margin-top: 22px; }
+@media (max-width: 600px) {
+  .tutor-page .chat-head { flex-wrap: wrap; gap: 10px; }
+  .tutor-page .chat-head > .chip { margin-left: auto; }
+  .tutor-page .chat-bubble { max-width: 100%; }
+  .tutor-page .tutor-word-card { padding: 12px; }
+}

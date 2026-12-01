@@ -16,7 +16,9 @@ function localDay() {
 }
 export function CommunityProvider({ children }: { children: ReactNode }) {
   const { user, isLoading } = useAuth();
-  const userId = user?.id ?? null;
+  // Administrators have no learner community session. A role change also
+  // clears cached wallet/profile data and cancels an in-flight check-in.
+  const userId = !isLoading && user?.role === 'user' ? user.id : null;
   const identity = useRef(userId); identity.current = userId;
   const [summary, setSummary] = useState<CommunitySummary | null>(null);
   const [loading, setLoading] = useState(false);
