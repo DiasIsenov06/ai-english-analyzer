@@ -225,6 +225,9 @@
 .character-avatar{display:block;width:100%;height:auto;overflow:visible}
 .learner-avatar.illustrated-avatar{padding:0;overflow:hidden;width:47px;height:53px;min-width:47px;background:transparent;border:1px solid #7e8ba044;border-radius:15px;flex-shrink:0}
 .learner-avatar.illustrated-avatar>.character-avatar{width:100%;height:100%;transform:scale(1.06);transform-origin:center}
+/* Keep full costume and character silhouettes inside compact portraits. */
+.learner-avatar.illustrated-avatar:has(>.character-avatar.daemon-avatar),.learner-avatar.illustrated-avatar:has(>.character-avatar.preset-avatar){border-radius:15%}
+.learner-avatar.illustrated-avatar>.daemon-avatar,.learner-avatar.illustrated-avatar>.preset-avatar{transform:none}
 .learner-avatar.illustrated-avatar.large{width:96px;height:108px;border-radius:27px}
 .sidebar .profile-link>.illustrated-avatar{width:40px;height:45px;min-width:40px;border-radius:13px}
 .leaderboard .learner-avatar.illustrated-avatar{width:38px;height:43px;min-width:38px;border-radius:12px}

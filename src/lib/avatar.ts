@@ -1,4 +1,5 @@
 export const AVATAR_OPTIONS = {
+  character: [{ value: 'personal', label: 'Жеке аватар' }, { value: 'spiderman_raimi_2002', label: 'Spider-Man' }, { value: 'doctor_strange_2016', label: 'Doctor Strange' }, { value: 'heisenberg_classic', label: 'Heisenberg' }],
   skin: [
     { value: 'porcelain', label: 'Ашық фарфор', color: '#FFE1D2' }, { value: 'peach', label: 'Шабдалы', color: '#FFD0AF' },
     { value: 'rose', label: 'Қызғылт', color: '#F5B9A4' }, { value: 'sand', label: 'Құм', color: '#ECAF82' },
@@ -19,7 +20,7 @@ export const AVATAR_OPTIONS = {
   ],
   eyes: [{ value: 'bright', label: 'Жарқын' }, { value: 'calm', label: 'Сабырлы' }, { value: 'happy', label: 'Қуанышты' }, { value: 'wink', label: 'Көз қысу' }],
   mouth: [{ value: 'smile', label: 'Жымию' }, { value: 'grin', label: 'Күлімдеу' }, { value: 'soft', label: 'Байсалды' }, { value: 'surprised', label: 'Таңдану' }],
-  outfit: [{ value: 'hoodie', label: 'Худи' }, { value: 'shirt', label: 'Футболка' }, { value: 'jacket', label: 'Күртеше' }, { value: 'astronaut', label: 'Ғарышкер' }, { value: 'barys', label: 'Барыс капюшоны' }, { value: 'puffer', label: 'Капюшонды пуховик' }, { value: 'iron-man', label: 'Iron Man' }],
+  outfit: [{ value: 'hoodie', label: 'Худи' }, { value: 'shirt', label: 'Футболка' }, { value: 'jacket', label: 'Күртеше' }, { value: 'astronaut', label: 'Ғарышкер' }, { value: 'barys', label: 'Барыс капюшоны' }, { value: 'puffer', label: 'Капюшонды пуховик' }, { value: 'iron-man', label: 'Iron Man' }, { value: 'daemon-armor', label: 'Деймонның сауыты' }],
   outfitColor: [
     { value: 'mint', label: 'Жалбыз', color: '#7FE3C6' }, { value: 'lilac', label: 'Күлгін', color: '#BAA0F5' },
     { value: 'sky', label: 'Көгілдір', color: '#7EC8F2' }, { value: 'coral', label: 'Маржан', color: '#F69689' },
@@ -39,9 +40,9 @@ export const AVATAR_OPTIONS = {
 
 export type AvatarPart = keyof typeof AVATAR_OPTIONS;
 export type AvatarConfig = { version: 1 } & { [Part in AvatarPart]: (typeof AVATAR_OPTIONS)[Part][number]['value'] };
-export const DEFAULT_AVATAR: AvatarConfig = { version: 1, skin: 'peach', hair: 'sweep', hairColor: 'espresso', eyes: 'bright', mouth: 'smile', outfit: 'hoodie', outfitColor: 'mint', accessory: 'none', headwear: 'none', necklace: 'none', earJewelry: 'none', background: 'midnight' };
+export const DEFAULT_AVATAR: AvatarConfig = { version: 1, character: 'personal', skin: 'peach', hair: 'sweep', hairColor: 'espresso', eyes: 'bright', mouth: 'smile', outfit: 'hoodie', outfitColor: 'mint', accessory: 'none', headwear: 'none', necklace: 'none', earJewelry: 'none', background: 'midnight' };
 export const AVATAR_PARTS = Object.keys(AVATAR_OPTIONS) as AvatarPart[];
-const OPTIONAL_PARTS: readonly AvatarPart[] = ['headwear', 'necklace', 'earJewelry'];
+const OPTIONAL_PARTS: readonly AvatarPart[] = ['headwear', 'necklace', 'earJewelry', 'character'];
 
 /** Only the finite, versioned choices below may reach the renderer. No URLs or markup. */
 export function validateAvatar(value: unknown): AvatarConfig | null {
@@ -50,7 +51,7 @@ export function validateAvatar(value: unknown): AvatarConfig | null {
   if (data.version !== 1 || Object.keys(data).some(key => key !== 'version' && !AVATAR_PARTS.includes(key as AvatarPart))) return null;
   const result = { version: 1 } as AvatarConfig;
   for (const part of AVATAR_PARTS) {
-    // Previously saved v1 avatars have no separate hat, necklace or ear-jewelry slots.
+    // Older v1 portraits remain personal and may omit the later accessory slots.
     const choice = !Object.prototype.hasOwnProperty.call(data, part) && OPTIONAL_PARTS.includes(part) ? DEFAULT_AVATAR[part] : data[part];
     if (!AVATAR_OPTIONS[part].some(option => option.value === choice)) return null;
     Object.assign(result, { [part]: choice });
@@ -63,6 +64,16 @@ export function avatarColor(part: 'skin' | 'hairColor' | 'outfitColor' | 'backgr
 }
 export function randomAvatar(): AvatarConfig {
   const result: Record<string, unknown> = { version: 1 };
-  for (const part of AVATAR_PARTS) { const options = AVATAR_OPTIONS[part]; result[part] = options[Math.floor(Math.random() * options.length)].value; }
+  for (const part of AVATAR_PARTS) { const options = AVATAR_OPTIONS[part]; result[part] = part === 'character' ? 'personal' : options[Math.floor(Math.random() * options.length)].value; }
   return result as AvatarConfig;
+}
+
+/** Character selection overlays, rather than replaces, the saved personal portrait. */
+export function selectAvatarPart(value: AvatarConfig, part: AvatarPart, next: string): AvatarConfig {
+  return {
+    ...value,
+    ...(part !== 'character' && part !== 'background' ? { character: 'personal' } : {}),
+    [part]: next,
+    ...(part === 'outfit' && next === 'puffer' && !['puffer', 'iron-man', 'daemon-armor'].includes(value.outfit) ? { outfitColor: 'silver' } : {}),
+  } as AvatarConfig;
 }

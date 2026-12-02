@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { AVATAR_OPTIONS, AVATAR_PARTS, DEFAULT_AVATAR, normalizeAvatar, validateAvatar } from '@/lib/avatar';
+import { describe, expect, it, vi } from 'vitest';
+import { AVATAR_OPTIONS, AVATAR_PARTS, DEFAULT_AVATAR, normalizeAvatar, randomAvatar, selectAvatarPart, validateAvatar, type AvatarConfig } from '@/lib/avatar';
 
 describe('versioned local avatar choices', () => {
   it('accepts every authored choice without accepting arbitrary markup or remote URLs', () => {
@@ -27,7 +27,7 @@ describe('versioned local avatar choices', () => {
   });
   it('preserves every choice in previously saved v1 avatars', () => {
     const legacy = { version: 1, skin: 'ebony', hair: 'bun', hairColor: 'silver', eyes: 'wink', mouth: 'grin', outfit: 'jacket', outfitColor: 'navy', accessory: 'earrings', background: 'forest' };
-    expect(validateAvatar(legacy)).toEqual({ ...legacy, headwear: 'none', necklace: 'none', earJewelry: 'none' });
+    expect(validateAvatar(legacy)).toEqual({ ...legacy, headwear: 'none', necklace: 'none', earJewelry: 'none', character: 'personal' });
     expect(normalizeAvatar(legacy)).toMatchObject(legacy);
     for (const requiredPart of Object.keys(legacy)) {
       const missing = { ...legacy } as Record<string, unknown>;
@@ -50,5 +50,56 @@ describe('versioned local avatar choices', () => {
     expect(saved).toEqual({ ...personal, outfit: 'iron-man' });
     expect(normalizeAvatar({ ...saved, outfit: personal.outfit })).toEqual(personal);
     expect(personal.outfit).toBe('jacket');
+  });
+  it('round-trips Daemon armour without replacing the face, hair or covered accessories', () => {
+    const personal = { ...DEFAULT_AVATAR, skin: 'sand', hair: 'long', hairColor: 'silver', eyes: 'wink', mouth: 'grin', outfit: 'puffer', outfitColor: 'coral', accessory: 'headphones', headwear: 'union-beanie', necklace: 'lion-chain', earJewelry: 'diamond-studs' };
+    const armored = { ...personal, outfit: 'daemon-armor' };
+    expect(validateAvatar(JSON.parse(JSON.stringify(armored)))).toEqual(armored);
+    expect(normalizeAvatar({ ...armored, outfit: personal.outfit })).toEqual(personal);
+    expect(AVATAR_OPTIONS.outfit.filter(option => option.value === 'daemon-armor')).toEqual([{ value: 'daemon-armor', label: 'Деймонның сауыты' }]);
+  });
+  it('upgrades the optional character slot without accepting unknown or undefined choices', () => {
+    const previous = { ...DEFAULT_AVATAR } as Record<string, unknown>;
+    delete previous.character;
+    expect(validateAvatar(previous)).toEqual({ ...previous, character: 'personal' });
+    expect(validateAvatar({ ...previous, character: undefined })).toBeNull();
+    expect(validateAvatar({ ...previous, character: 'remote-character' })).toBeNull();
+  });
+  it('saves a complete character separately from every personal choice', () => {
+    const personal: AvatarConfig = { ...DEFAULT_AVATAR, skin: 'ebony', hair: 'long', hairColor: 'plum', eyes: 'wink', mouth: 'grin', outfit: 'puffer', outfitColor: 'coral', accessory: 'headphones', headwear: 'union-beanie', necklace: 'lion-chain', earJewelry: 'diamond-studs', background: 'forest' };
+    const selected = selectAvatarPart(personal, 'character', 'spiderman_raimi_2002');
+    expect(selected).toEqual({ ...personal, character: 'spiderman_raimi_2002' });
+    const saved = validateAvatar(JSON.parse(JSON.stringify(selected)))!;
+    expect(saved).toEqual(selected);
+    expect(selectAvatarPart(saved, 'character', 'personal')).toEqual(personal);
+    expect(selectAvatarPart(saved, 'outfit', 'puffer')).toEqual(personal);
+    expect(selectAvatarPart(saved, 'skin', 'honey')).toEqual({ ...personal, skin: 'honey' });
+    expect(selectAvatarPart(saved, 'background', 'sunset')).toEqual({ ...selected, background: 'sunset' });
+    expect(personal.character).toBe('personal');
+  });
+  it('keeps the existing random avatar action in personal mode', () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(.999);
+    try {
+      expect(randomAvatar().character).toBe('personal');
+      expect(validateAvatar(randomAvatar())).not.toBeNull();
+    } finally { random.mockRestore(); }
+  });
+  it('keeps three unique characters and roundtrips each without overwriting personal features', () => {
+    const ids = ['spiderman_raimi_2002', 'doctor_strange_2016', 'heisenberg_classic'] as const;
+    const catalogIds = AVATAR_OPTIONS.character.filter(option => option.value !== 'personal').map(option => option.value);
+    expect(catalogIds).toEqual(ids);
+    expect(new Set(catalogIds).size).toBe(3);
+    const personal: AvatarConfig = { ...DEFAULT_AVATAR, skin: 'honey', hair: 'bun', hairColor: 'mint', eyes: 'wink', mouth: 'grin', outfit: 'puffer', outfitColor: 'coral', accessory: 'street-shades', headwear: 'union-beanie', necklace: 'lion-chain', earJewelry: 'diamond-studs', background: 'ocean' };
+    const saved = ids.map(id => validateAvatar(JSON.parse(JSON.stringify(selectAvatarPart(personal, 'character', id))))!);
+    for (const [index, avatar] of saved.entries()) {
+      expect(avatar).toEqual({ ...personal, character: ids[index] });
+      expect(selectAvatarPart(avatar, 'character', 'personal')).toEqual(personal);
+      expect(selectAvatarPart(avatar, 'background', 'sunset')).toEqual({ ...personal, character: ids[index], background: 'sunset' });
+      for (const [nextIndex, nextId] of ids.entries()) expect(selectAvatarPart(avatar, 'character', nextId)).toEqual(saved[nextIndex]);
+    }
+    let selected = personal;
+    for (const id of [...ids, ids[0], 'personal']) selected = validateAvatar(JSON.parse(JSON.stringify(selectAvatarPart(selected, 'character', id))))!;
+    expect(selected).toEqual(personal);
+    expect(personal.character).toBe('personal');
   });
 });

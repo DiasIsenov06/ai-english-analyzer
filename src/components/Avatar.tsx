@@ -2,6 +2,8 @@ import { useId } from 'react';
 import { avatarColor, normalizeAvatar } from '@/lib/avatar';
 import { DiamondStuds, LionChain, PufferBody, PufferHood, StreetShades, StreetwearDefs, UnionBeanie } from './AvatarStreetwear';
 import AvatarIronMan, { IronManDefs } from './AvatarIronMan';
+import { DaemonArmor, DaemonBack, DaemonDefs, DaemonHelmet } from './AvatarDaemon';
+import AvatarCharacter, { AvatarCharacterDefs } from './AvatarCharacters';
 
 /** Original layered portrait. Every shape is local SVG and every choice is allowlisted. */
 export default function Avatar({ value, label = 'Менің аватарым', decorative = false, className = '' }: { value?: unknown; label?: string; decorative?: boolean; className?: string }) {
@@ -9,23 +11,27 @@ export default function Avatar({ value, label = 'Менің аватарым', d
   const id = useId().replace(/:/g, '');
   const skin = avatarColor('skin', a.skin), hair = avatarColor('hairColor', a.hairColor), outfit = avatarColor('outfitColor', a.outfitColor), background = avatarColor('background', a.background);
   const hood = a.outfit === 'barys', space = a.outfit === 'astronaut', puffer = a.outfit === 'puffer';
-  const ironMan = a.outfit === 'iron-man';
-  const beanie = a.headwear === 'union-beanie', coveredHair = hood || puffer || beanie;
+  const readyCharacter = a.character !== 'personal';
+  const ironMan = !readyCharacter && a.outfit === 'iron-man';
+  const daemon = !readyCharacter && a.outfit === 'daemon-armor';
+  const beanie = a.headwear === 'union-beanie' && !daemon, coveredHair = hood || puffer || beanie || daemon;
   const eye = (x: number, closed: boolean) => closed ? <path d={`M${x - 13} 164q13 -12 26 0`} fill="none" stroke="#2C2937" strokeWidth="7" strokeLinecap="round" /> : <g><ellipse cx={x} cy={164} rx="17" ry={a.eyes === 'calm' ? 19 : 24} fill="#FFFDF7" /><ellipse cx={x + 3} cy={167} rx="9" ry="13" fill="#303343" /><circle cx={x + 6} cy={160} r="3.5" fill="white" /></g>;
-  return <svg className={'character-avatar ' + className} viewBox="0 0 320 360" role={decorative ? undefined : 'img'} aria-label={decorative ? undefined : label} aria-hidden={decorative || undefined} focusable="false">
-    <defs><clipPath id={id + 'clip'}><rect width="320" height="360" rx="48" /></clipPath><linearGradient id={id + 'bg'} x2="1" y2="1"><stop stopColor={background} /><stop offset="1" stopColor="#121927" /></linearGradient><StreetwearDefs id={id} color={outfit} />{ironMan && <IronManDefs id={id} />}</defs>
+  return <svg className={'character-avatar ' + (daemon ? 'daemon-avatar ' : '') + (readyCharacter ? 'preset-avatar ' : '') + className} viewBox="0 0 320 360" role={decorative ? undefined : 'img'} aria-label={decorative ? undefined : label} aria-hidden={decorative || undefined} focusable="false">
+    <defs><clipPath id={id + 'clip'}><rect width="320" height="360" rx="48" /></clipPath><linearGradient id={id + 'bg'} x2="1" y2="1"><stop stopColor={background} /><stop offset="1" stopColor="#121927" /></linearGradient>{readyCharacter ? <AvatarCharacterDefs character={a.character} id={id} /> : <StreetwearDefs id={id} color={outfit} />}{ironMan && <IronManDefs id={id} />}{daemon && <><DaemonDefs id={id} /><clipPath id={id + 'daemonHair'}><path d="M68 190H104V277H68ZM216 190H252V277H216Z" /></clipPath></>}</defs>
     <g clipPath={'url(#' + id + 'clip)'}>
       <path fill={'url(#' + id + 'bg)'} d="M0 0h320v360H0z" /><circle cx="254" cy="69" r="87" fill="white" opacity=".04" /><circle cx="42" cy="300" r="125" fill={outfit} opacity=".08" />
       <path d="m43 76 4-11 4 11 11 4-11 4-4 11-4-11-11-4z" fill={outfit} opacity=".5" /><circle cx="267" cy="228" r="5" fill={outfit} opacity=".6" />
-      {ironMan ? <AvatarIronMan id={id} /> : <>
-      {!puffer && !beanie && a.hair === 'bun' && <circle cx="161" cy="64" r="37" fill={hair} />}
-      {!puffer && !beanie && ['long', 'bob'].includes(a.hair) && <path d={a.hair === 'long' ? 'M77 152Q62 77 115 65Q162 37 209 65Q257 80 245 170L263 292Q213 315 161 284Q101 315 57 288Z' : 'M77 155Q62 73 115 65Q162 37 209 65Q257 80 245 170L249 249Q205 275 160 244Q107 273 71 248Z'} fill={hair} />}
+      {readyCharacter ? <AvatarCharacter character={a.character} id={id} /> : ironMan ? <AvatarIronMan id={id} /> : <>
+      {daemon && <DaemonBack id={id} />}
+      {!puffer && !beanie && !daemon && a.hair === 'bun' && <circle cx="161" cy="64" r="37" fill={hair} />}
+      {!puffer && !beanie && ['long', 'bob'].includes(a.hair) && <path d={a.hair === 'long' ? 'M77 152Q62 77 115 65Q162 37 209 65Q257 80 245 170L263 292Q213 315 161 284Q101 315 57 288Z' : 'M77 155Q62 73 115 65Q162 37 209 65Q257 80 245 170L249 249Q205 275 160 244Q107 273 71 248Z'} fill={hair} clipPath={daemon ? 'url(#' + id + 'daemonHair)' : undefined} />}
       {space && <circle cx="160" cy="155" r="126" fill="#9FDCED" fillOpacity=".15" stroke="#D8F4F5" strokeWidth="9" />}
       {hood && <><circle cx="87" cy="77" r="37" fill="#CDD8E4" /><circle cx="87" cy="77" r="21" fill="#BCABC0" /><circle cx="233" cy="77" r="37" fill="#CDD8E4" /><circle cx="233" cy="77" r="21" fill="#BCABC0" /><path d="M65 172Q44 54 160 42Q276 54 255 172L258 266H62Z" fill="#DCE6EE" /></>}
       {puffer && <PufferHood id={id} />}
-      <path d="M35 368v-39q0-67 85-85h80q85 18 85 85v39Z" fill={space ? '#DBE9ED' : hood ? '#DAE4EB' : outfit} />
+      <path d="M35 368v-39q0-67 85-85h80q85 18 85 85v39Z" fill={daemon ? '#0D1016' : space ? '#DBE9ED' : hood ? '#DAE4EB' : outfit} />
       <path d="M120 243q0 31 40 38q40-7 40-38v-30h-80Z" fill={skin} /><path d="M123 231q38 20 74 0v14q-37 22-74 0Z" fill="#2C2130" opacity=".13" />
       {puffer && <PufferBody id={id} />}
+      {daemon && <DaemonArmor id={id} />}
       {a.outfit === 'hoodie' && <><path d="M110 245l50 35-37 30-39-51Z" fill="white" opacity=".3" /><path d="m210 245-50 35 37 30 39-51Z" fill="black" opacity=".1" /><path d="M130 302v31m60-31v31" stroke="#FFF9EF" strokeWidth="5" strokeLinecap="round" /><path d="M118 350q42-21 84 0" fill="none" stroke="#183F3C" strokeOpacity=".2" strokeWidth="4" /></>}
       {a.outfit === 'shirt' && <path d="M115 246q45 55 90 0" fill="none" stroke="#213449" strokeOpacity=".25" strokeWidth="12" />}
       {a.outfit === 'jacket' && <><path d="m125 246 35 35 35-35-16 114h-38Z" fill="#F3F1E9" /><path d="M118 250 97 290l33 6-11 29 25 35m58-110 21 40-33 6 11 29-25 35" fill="none" stroke="#17283A" strokeOpacity=".28" strokeWidth="5" /></>}
@@ -49,13 +55,16 @@ export default function Avatar({ value, label = 'Менің аватарым', d
       {a.mouth === 'grin' && <><path d="M132 210h56q-2 28-28 28t-28-28Z" fill="#6C3540" /><path d="M136 210h48v11h-48Z" fill="#FFF9EF" /><path d="M145 234q15-11 30 0" fill="#E69093" /></>}
       {a.mouth === 'soft' && <path d="M144 216q16 6 32-1" fill="none" stroke="#A96352" strokeWidth="6" strokeLinecap="round" />}
       {a.mouth === 'surprised' && <ellipse cx="160" cy="220" rx="10" ry="14" fill="#7A3C46" />}
+      {daemon && <DaemonHelmet id={id} />}
+      <g transform={daemon ? 'translate(160 166) scale(.88) translate(-160 -166)' : undefined}>
       {a.accessory === 'round' && <g fill="none" stroke="#334354" strokeWidth="6"><circle cx="120" cy="166" r="29" /><circle cx="200" cy="166" r="29" /><path d="M149 164q11-9 22 0m-80-3-12-5m150 5 12-5" /></g>}
       {a.accessory === 'square' && <g stroke="#343B49" strokeWidth="7" strokeLinejoin="round"><path d="M88 147h62v28q-4 19-31 17t-29-18Z" fill="#303849" /><path d="M170 147h62l-2 27q-2 17-29 18t-31-17Z" fill="#303849" /><path d="M150 157h20m-82-6-10-5m154 5 10-5" fill="none" /><path d="m101 176 19-19m64 19 19-19" stroke="#99B8C9" strokeOpacity=".25" strokeWidth="8" /></g>}
       {a.accessory === 'street-shades' && <StreetShades id={id} />}
-      {a.accessory === 'headphones' && <><path d="M66 166V145q0-91 94-91t94 91v21" fill="none" stroke="#282D42" strokeWidth="17" /><path d="M70 137q5-78 90-78t90 78" fill="none" stroke={outfit} strokeWidth="7" /><rect x="57" y="151" width="27" height="59" rx="13" fill={outfit} /><rect x="236" y="151" width="27" height="59" rx="13" fill={outfit} /></>}
-      {a.accessory === 'earrings' && a.earJewelry !== 'diamond-studs' && <g fill="#F5D67B" stroke="#BB9953" strokeWidth="2"><circle cx="80" cy="202" r="8" /><circle cx="240" cy="202" r="8" /></g>}
-      {a.earJewelry === 'diamond-studs' && <DiamondStuds id={id} />}
-      {a.necklace === 'lion-chain' && <LionChain id={id} />}
+      </g>
+      {!daemon && a.accessory === 'headphones' && <><path d="M66 166V145q0-91 94-91t94 91v21" fill="none" stroke="#282D42" strokeWidth="17" /><path d="M70 137q5-78 90-78t90 78" fill="none" stroke={outfit} strokeWidth="7" /><rect x="57" y="151" width="27" height="59" rx="13" fill={outfit} /><rect x="236" y="151" width="27" height="59" rx="13" fill={outfit} /></>}
+      {!daemon && a.accessory === 'earrings' && a.earJewelry !== 'diamond-studs' && <g fill="#F5D67B" stroke="#BB9953" strokeWidth="2"><circle cx="80" cy="202" r="8" /><circle cx="240" cy="202" r="8" /></g>}
+      {!daemon && a.earJewelry === 'diamond-studs' && <DiamondStuds id={id} />}
+      {!daemon && a.necklace === 'lion-chain' && <LionChain id={id} />}
       {space && <path d="M75 111q20-45 62-54" fill="none" stroke="white" strokeOpacity=".3" strokeWidth="10" strokeLinecap="round" />}
       </>}
     </g>
